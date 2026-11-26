@@ -65,7 +65,7 @@ class ARPSInputsRules:
     @classmethod
     def _stage_sounding(cls, executable: "ARPS", namelist: dict) -> None:
         sounding_file = Path(namelist["initialization"]["sndfile"]).name
-        executable.add_input_files(WRFRUN.resource.INPUT_DIR / sounding_file)
+        executable.add_input_files(WRFRUN.resource.INPUT_DIR / "arps" / sounding_file)
 
     @classmethod
     def _stage_arpsintrp_exbc(cls, executable: "ARPS", _: dict) -> None:
@@ -121,10 +121,7 @@ ARPS_INPUT_REQUIREMENTS = (
     ),
     IORequirement(
         "arpsintrp_exbc",
-        lambda executable, namelist: (
-            executable.use_arpsintrp_exbc  # type: ignore
-            and namelist["boundary_condition_options"]["lbcopt"] == 2
-        ),
+        lambda _, namelist: namelist["boundary_condition_options"]["lbcopt"] == 2,
         ARPSInputsRules._stage_arpsintrp_exbc,
     ),
     IORequirement(
