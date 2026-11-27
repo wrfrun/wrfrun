@@ -108,7 +108,15 @@ class ARPSIntrp(ExecutableBase):
         WRFRUN.states.WRFRUN_WORK_STATUS = "arpsintrp"
         WRFRUN.resource.mkdir(self.work_path / "outputs")
         self._stage_history_data()
-        WRFRUN.namelist.update_namelist({"jobname": {"runname": self.name}, "output": {"dirname": "./outputs/"}}, "arpsintrp")
+        if WRFRUN.namelist.get_namelist("arpsintrp").get("output", {}).get("exbcdmp", 0) != 3:
+            LOGGER.info("ARPSINTRP's external boundary file format is changed to HDF (set exbcdmp to 3).")
+        WRFRUN.namelist.update_namelist(
+            {
+                "jobname": {"runname": self.name},
+                "output": {"dirname": "./outputs/", "exbcdmp": 3},  # Force to use HDF format
+            },
+            "arpsintrp",
+        )
         WRFRUN.namelist.write_namelist(self.namelist_path, "arpsintrp")
         super().before_exec()
 
