@@ -313,7 +313,7 @@ class UnGrib(ExecutableBase):
     def __call__(self):
         self.call_link_grib()
 
-        super().__call__()
+        return super().__call__()
 
 
 class MetGrid(ExecutableBase):

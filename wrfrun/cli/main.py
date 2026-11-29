@@ -69,6 +69,7 @@ def main_entry():
     )
     input_mode_group.add_argument("--copy", action="store_true", help="Copy common input files into the experiment.")
     experiment_create_parser.add_argument("-c", "--config", type=str, default="config.toml", help="Path of the main config file.")
+    experiment_create_parser.add_argument("-m", "--message", type=str, required=True, help="Describe this experiment.")
     experiment_create_parser.set_defaults(func=entry_create)
 
     save_parser = subparsers.add_parser("save", help="Save a reusable configuration profile.", add_help=True)

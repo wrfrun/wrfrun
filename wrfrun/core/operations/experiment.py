@@ -37,7 +37,7 @@ def _stage_experiment_inputs(source_dir: Path, target_dir: Path, copy: bool):
                 target_path.symlink_to(relpath(source_path, target_path.parent))
 
 
-def create_experiment(config_path: str | Path, name: str, copy: bool = False):
+def create_experiment(config_path: str | Path, name: str, copy: bool = False, message: str = "Write experiment decription here."):
     """Create configuration, input, output, and runtime directories for one experiment."""
     config_path = Path(config_path).resolve()
     project_path = config_path.parent
@@ -47,6 +47,11 @@ def create_experiment(config_path: str | Path, name: str, copy: bool = False):
         file_path=CONFIG_EXPERIMENT_TOML_TEMPLATE,
         save_path=experiment_config_dir / "experiment.toml",
     )
+
+    with open(experiment_config_dir / "README.md", "w") as f:
+        f.write(message.strip())
+        f.write("\n\n")
+
     (experiment_config_dir / "namelists").mkdir(parents=True)
     (experiment_config_dir / "scheduler").mkdir(parents=True)
 

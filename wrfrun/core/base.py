@@ -763,9 +763,12 @@ class ExecutableBase:
         """
         LOGGER.debug(f"Method 'exec_debug' not implemented in '{self.name}'")
 
-    def __call__(self):
+    def __call__(self) -> Path:
         """
         Execute the given command by calling :py:meth:`before_exec`, :py:meth:`exec` and :py:meth:`after_exec`.
+
+        :return: Executable's output save path
+        :rtype: Path
         """
         self.before_exec()
         self.exec()
@@ -773,6 +776,9 @@ class ExecutableBase:
 
         if not WRFRUN.states.IS_IN_REPLAY and WRFRUN.states.IS_RECORDING:
             WRFRUN.replay.record(self.export_config())
+
+        # return output save path
+        return WRFRUN.resource.get_custom_resource(self.OUTPUT_SAVE_PATH)
 
     # #################################### Properties ##########################################
 

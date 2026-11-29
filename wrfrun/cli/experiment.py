@@ -33,7 +33,7 @@ def entry_create(args: argparse.Namespace):
         logger.error(f"Experiment '{args.name}' already exists.")
         exit(1)
 
-    create_experiment(config_path, args.name, args.copy)
+    create_experiment(config_path, args.name, args.copy, message=args.message)
     input_mode = "copied" if args.copy else "symlinked"
     logger.info(f"Created experiment '{args.name}' with {input_mode} inputs.")
 
