@@ -256,7 +256,7 @@ class ARPS(ExecutableBase):
         namelist = WRFRUN.namelist.get_namelist("arps")
 
         stage_io_requirements(self, namelist, ARPS_INPUT_REQUIREMENTS)
-        WRFRUN.namelist.update_namelist({"jobname": {"runname": self.name}}, "arps")
+        WRFRUN.namelist.update_namelist({"jobname": {"runname": self.name}, "output": {"dirname": "./outputs/"}}, "arps")
         WRFRUN.namelist.write_namelist(self.namelist_path, "arps")
         super().before_exec()
 
