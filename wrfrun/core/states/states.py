@@ -37,10 +37,6 @@ class WRFRunStates(DebugMixIn):
         self.IS_IN_REPLAY: bool = False
         self.IS_RECORDING: bool = False
 
-        # in this mode, wrfrun will do all things except call the numerical model.
-        # all output rules will also not be executed.
-        self.FAKE_SIMULATION_MODE = False
-
     def check_wrfrun_context(self, error=False) -> bool:
         """
         Check if in WRFRun context or not.

@@ -25,6 +25,7 @@ class DebugMixIn:
         "WRFRUN_DEBUG_MODE",
         "WRFRUN_DEBUG_MODE_LOGGER",
         "WRFRUN_DEBUG_MODE_EXECUTABLE",
+        "WRFRUN_FAKE_SIMULATION_MODE",
     ]
 
     def __init__(self):
@@ -34,6 +35,7 @@ class DebugMixIn:
         self._debug_mode: bool = False
         self._debug_mode_logger: bool | None = None
         self._debug_mode_executable: bool | None = None
+        self._fake_simulation_mode: bool = False
 
         if "WRFRUN_DEBUG_MODE" in environ:
             if environ["WRFRUN_DEBUG_MODE"]:
@@ -55,6 +57,12 @@ class DebugMixIn:
 
             else:
                 self._debug_mode_executable = False
+
+        if environ.get("WRFRUN_FAKE_SIMULATION_MODE", False):
+            self._fake_simulation_mode = True
+
+        else:
+            self._fake_simulation_mode = False
 
         self._change_log_level()
 
@@ -108,6 +116,28 @@ class DebugMixIn:
     @DEBUG_MODE_EXECUTABLE.setter
     def DEBUG_MODE_EXECUTABLE(self, value: bool):
         self._debug_mode_executable = value
+
+    @property
+    def FAKE_SIMULATION_MODE(self) -> bool:
+        """
+        Simulation mode switch.
+
+        :return: If is in fake simulation mode.
+        :rtype: bool
+        """
+        return self._fake_simulation_mode
+
+    @FAKE_SIMULATION_MODE.setter
+    def FAKE_SIMULATION_MODE(self, value: bool):
+        if isinstance(value, bool):
+            self._fake_simulation_mode = value
+
+            if self._fake_simulation_mode:
+                LOGGER.info("Fake simulation mode is switched on. No external command will be called.")
+            else:
+                LOGGER.info("Fake simulation mode is switched off.")
+        else:
+            LOGGER.warning(f"Invalid settings for 'FAKE_SIMULATION_MODE'. Expect bool, got ${type(value)}.")
 
     def _change_log_level(self):
         """
