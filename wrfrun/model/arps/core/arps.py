@@ -255,7 +255,11 @@ class ARPS(ExecutableBase):
         WRFRUN.resource.mkdir(self.work_path / "outputs")
         namelist = WRFRUN.namelist.get_namelist("arps")
 
-        stage_io_requirements(self, namelist, ARPS_INPUT_REQUIREMENTS)
+        if not WRFRUN.states.FAKE_SIMULATION_MODE:
+            # Place file operations here
+            # Some namelist updates may also be included.
+            stage_io_requirements(self, namelist, ARPS_INPUT_REQUIREMENTS)
+
         WRFRUN.namelist.update_namelist({"jobname": {"runname": self.name}, "output": {"dirname": "./outputs/"}}, "arps")
         WRFRUN.namelist.write_namelist(self.namelist_path, "arps")
         super().before_exec()

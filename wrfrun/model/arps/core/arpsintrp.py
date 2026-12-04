@@ -107,7 +107,12 @@ class ARPSIntrp(ExecutableBase):
         WRFRUN.states.check_wrfrun_context(True)
         WRFRUN.states.WRFRUN_WORK_STATUS = "arpsintrp"
         WRFRUN.resource.mkdir(self.work_path / "outputs")
-        self._stage_history_data()
+
+        if not WRFRUN.states.FAKE_SIMULATION_MODE:
+            # Place file operations here
+            # Some namelist updates may also be included.
+            self._stage_history_data()
+
         if WRFRUN.namelist.get_namelist("arpsintrp").get("output", {}).get("exbcdmp", 0) != 3:
             LOGGER.info("ARPSINTRP's external boundary file format is changed to HDF (set exbcdmp to 3).")
         WRFRUN.namelist.update_namelist(
