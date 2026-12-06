@@ -4,7 +4,9 @@ from subprocess import CompletedProcess
 
 import pytest
 
-from wrfrun.core.core import WRFRUN_NEW, create_wrfrun_session
+from wrfrun.core.core import WRFRUN as WRFRUN_NEW
+from wrfrun.core.core import create_wrfrun_session
+from wrfrun.run import WRFRunContext
 from wrfrun.scheduler.core import detect_scheduler_job, prepare_scheduler_script, submit_scheduler_task
 from wrfrun.scheduler.lsf import LSFBackend
 from wrfrun.scheduler.pbs import PBSBackend
@@ -40,7 +42,13 @@ def test_scheduler_script_uses_configured_or_current_python(
 
         script = Path(prepare_scheduler_script(entry_file.as_posix())).read_text()
 
-        assert f"{expected_interpreter} {entry_file}" in script
+        snapshot = WRFRUN_NEW.layout.workspace_dir.parent / "entry.py"
+        assert f"{expected_interpreter} {snapshot}" in script
+        assert snapshot.read_text() == "pass\n"
+        entry_file.write_text("changed\n")
+        assert snapshot.read_text() == "pass\n"
+        assert f"export PYTHONPATH={project}" in script
+        assert "WRFRUN_CONFIG_SNAPSHOT=" in script
     finally:
         WRFRUN_NEW.reset_session(token)
 
@@ -135,3 +143,18 @@ def test_scheduler_core_submits_and_detects_current_job(monkeypatch, tmp_path: P
         assert detect_scheduler_job() == {"backend": "lsf", "job_id": "12345"}
     finally:
         WRFRUN_NEW.reset_session(token)
+
+
+def test_context_uses_snapshot_only_in_scheduler(monkeypatch, tmp_path, caplog):
+    original = tmp_path / "config.toml"
+    snapshot = tmp_path / "snapshot.toml"
+    snapshot.write_text("assembled_toml = true\n")
+    monkeypatch.setenv("WRFRUN_CONFIG_SNAPSHOT", str(snapshot))
+    monkeypatch.delenv("WRFRUN_ENV_JOB_SCHEDULER", raising=False)
+    assert WRFRunContext(str(original)).config_file_path == original
+    monkeypatch.setenv("WRFRUN_ENV_JOB_SCHEDULER", "1")
+    assert WRFRunContext(str(original)).config_file_path == snapshot
+    assert "Loading submitted TOML snapshot" in caplog.text
+    snapshot.unlink()
+    with pytest.raises(FileNotFoundError):
+        WRFRunContext(str(original))

@@ -1,7 +1,7 @@
 from pathlib import Path
 
 from wrfrun.core import ResultSource
-from wrfrun.core.core import WRFRUN_NEW, create_wrfrun_session
+from wrfrun.core.core import WRFRUN, create_wrfrun_session
 from wrfrun.model.arps.core.arpsintrp import ARPSIntrp
 
 
@@ -9,11 +9,11 @@ def test_arpsintrp_stages_history_from_inputs_or_selected_results(tmp_path: Path
     token = create_wrfrun_session()
     try:
         project = tmp_path / "project"
-        WRFRUN_NEW.resource.register_default_providers(project, project / ".wrfrun", "v01", "run-1")
-        WRFRUN_NEW.namelist.register_namelist_id("arpsintrp")
+        WRFRUN.resource.register_default_providers(project, project / ".wrfrun", "v01", "run-1")
+        WRFRUN.namelist.register_namelist_id("arpsintrp")
 
-        input_ref = WRFRUN_NEW.resource.INPUT_DIR / "arpsintrp"
-        input_path = WRFRUN_NEW.resource.get_custom_resource(input_ref)
+        input_ref = WRFRUN.resource.INPUT_DIR / "arpsintrp"
+        input_path = WRFRUN.resource.get_custom_resource(input_ref)
         input_path.mkdir(parents=True)
         for name in ("arps.hdfgrdbas", "arps.hdf000000", "arps.hdf000060", "arps.sound"):
             (input_path / name).touch()
@@ -29,7 +29,7 @@ def test_arpsintrp_stages_history_from_inputs_or_selected_results(tmp_path: Path
             input_ref / "arps.hdf000000",
             input_ref / "arps.hdf000060",
         ]
-        assert WRFRUN_NEW.namelist.get_namelist("arpsintrp")["history_data"] == {
+        assert WRFRUN.namelist.get_namelist("arpsintrp")["history_data"] == {
             "hdmpinopt": 2,
             "grdbasfn": "./arps.hdfgrdbas",
             "nhisfile": 2,
@@ -46,7 +46,7 @@ def test_arpsintrp_stages_history_from_inputs_or_selected_results(tmp_path: Path
         executable._stage_history_data()
 
         assert [source.name for source in staged] == ["arps.h5fgrdbas", "arps.h5f000000"]
-        assert WRFRUN_NEW.namelist.get_namelist("arpsintrp")["history_data"]["nhisfile"] == 1
+        assert WRFRUN.namelist.get_namelist("arpsintrp")["history_data"]["nhisfile"] == 1
 
         executable.custom_config = {}
         executable.generate_custom_config()
@@ -61,4 +61,4 @@ def test_arpsintrp_stages_history_from_inputs_or_selected_results(tmp_path: Path
         restored.load_custom_config()
         assert restored.history_source == executable.history_source
     finally:
-        WRFRUN_NEW.reset_session(token)
+        WRFRUN.reset_session(token)

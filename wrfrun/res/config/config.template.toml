@@ -1,5 +1,13 @@
 # Config template of wrfrun.
 
+# Empty means the directory containing this configuration file.
+# You can leave this empty under most cases.
+project_root = ""
+# Set automatically for a fully assembled scheduler snapshot.
+# This parameter is used in job scheduler, don't change it outside the scheduler,
+# or your model config will not be read.
+assembled_toml = false
+
 # Work directory.
 # By setting work directory, you can let wrfrun work and save runtime files in a single directory.
 # You can also set work_dir="" to let wrfrun work in the standard path.

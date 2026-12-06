@@ -114,7 +114,12 @@ class WRFRunContext:
         self.experiment = experiment or environ.get("WRFRUN_EXPERIMENT", "common")
         self.run_id = run_id or environ.get("WRFRUN_RUN_ID")
 
-        self.config_file_path = Path(config_file).resolve()
+        snapshot = environ.get("WRFRUN_CONFIG_SNAPSHOT") if in_job_scheduler() else None
+        self.config_file_path = Path(snapshot or config_file).resolve()
+        if snapshot:
+            logger.info("Loading submitted TOML snapshot: %s", self.config_file_path)
+            if not self.config_file_path.is_file():
+                raise FileNotFoundError(self.config_file_path)
         self._token: Token | None = None
 
         self._entry_file_path = abspath(sys.argv[0])
@@ -146,6 +151,8 @@ class WRFRunContext:
             if not self._skip_domain_confirm:
                 confirm_model_area()
 
+            snapshot_path = WRFRUN.layout.workspace_dir.parent / "config.toml"
+            WRFRUN.config.save_wrfrun_config(str(snapshot_path), snapshot=True)
             job_id = submit_scheduler_task(self._entry_file_path)
             WRFRUN.status.update("submitted")
             if job_id is not None:

@@ -3,6 +3,11 @@ Configuration File
 
 ``wrfrun`` uses TOML format for configuration files, which contains runtime settings and model-specific configurations. wrfrun adopts a layered configuration design: the main configuration file defines global settings, while specific configurations for each model are placed in separate files and imported via the ``include`` field.
 
+``project_root`` defaults to an empty string, meaning the main TOML's directory.
+A nonempty relative path is resolved against that directory. ``assembled_toml``
+defaults to ``false``; when true, model includes and experiment overrides are
+not loaded again. Scheduler snapshots set both fields automatically.
+
 Configuration file templates are located in the ``wrfrun/res/config/`` directory of the project source code, including the main configuration template, and various model configuration templates.
 
 .. dropdown:: Click to view full main configuration file template

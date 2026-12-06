@@ -104,9 +104,11 @@ class ConfigService:
 
             raise FileNotFoundError(config_file)
 
-        project_root_path = config_file.parent
         with open(config_file, "rb") as f:
             self._config = tomli.load(f)
+
+        project_root_path = Path(self._config.get("project_root", "") or config_file.parent.resolve())
+        assembled = self._config.get("assembled_toml", False)
 
         # Expand model configuration before applying experiment overrides.
         keys_list = list(self._config["model"].keys())
@@ -115,7 +117,7 @@ class ConfigService:
                 continue
 
             model_config = self._config["model"][model_key]
-            if model_config["use"] and "include" in model_config:
+            if not assembled and model_config["use"] and "include" in model_config:
                 include_file = model_config["include"]
                 if include_file[0] != "/":
                     include_file = f"{project_root_path}/{include_file}"
@@ -126,7 +128,7 @@ class ConfigService:
                 included_model_config["use"] = model_config["use"]
                 self._config["model"][model_key] = included_model_config
 
-        if experiment != "common":
+        if not assembled and experiment != "common":
             experiment_config_file = project_root_path / "configs/experiments" / experiment / "experiment.toml"
             with open(experiment_config_file, "rb") as f:
                 self._config = _merge_config(self._config, tomli.load(f))
@@ -148,14 +150,19 @@ class ConfigService:
             else:
                 self._config["model"].pop(model_key)
 
-    def save_wrfrun_config(self, save_path: str | ResourceRef):
+    def save_wrfrun_config(self, save_path: str | ResourceRef, *, snapshot: bool = False):
         """
         Save wrfrun config to a file.
 
         :param save_path: Save path of the config file.
         :type save_path: str | ResourceRef
+        :param snapshot: Include the original project root and mark the config as assembled.
         """
-        self._io.write_toml(self._config, save_path)
+        config = deepcopy(self._config)
+        if snapshot:
+            config["project_root"] = str(self._resource.get_custom_resource(ResourceRef("project", "")).resolve())
+            config["assembled_toml"] = True
+        self._io.write_toml(config, save_path)
 
     def __getitem__(self, item: str):
         """

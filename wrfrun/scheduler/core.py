@@ -28,6 +28,7 @@ import sys
 from os.path import abspath, dirname, exists
 from pathlib import Path
 from shlex import join, quote
+from shutil import copyfile
 
 from wrfrun.core import WRFRUN
 from wrfrun.res import RUN_SH_TEMPLATE
@@ -88,6 +89,13 @@ def prepare_scheduler_script(main_file_path: str) -> str:
 
     # get absolute path of main entry file's parent directory
     dir_path = abspath(dirname(main_file_path))
+    run_dir = WRFRUN.layout.workspace_dir.parent
+    run_dir.mkdir(parents=True, exist_ok=True)
+    entry_snapshot = run_dir / "entry.py"
+    copyfile(main_file_path, entry_snapshot)
+    LOGGER.warning(
+        "Only the entry script is snapshotted; imported user modules remain mutable in %s.", dir_path
+    )
 
     scheduler_configs = WRFRUN.config.get_job_scheduler_config()
 
@@ -104,9 +112,12 @@ def prepare_scheduler_script(main_file_path: str) -> str:
             value = str(scheduler_configs["env_settings"][key])
             env_settings += f"export {key}={quote(value)}\n"
 
+    env_settings += f"export WRFRUN_CONFIG_SNAPSHOT={quote(str(run_dir / 'config.toml'))}\n"
+    env_settings += f'export PYTHONPATH={quote(dir_path)}${{PYTHONPATH:+:$PYTHONPATH}}\n'
+
     # generate command
     python_interpreter = scheduler_configs["python_interpreter"] or sys.executable
-    exec_cmd = join([python_interpreter, main_file_path])
+    exec_cmd = join([python_interpreter, str(entry_snapshot)])
 
     LOGGER.debug(f"Start command in scheduler: {exec_cmd}")
 
@@ -147,7 +158,7 @@ def prepare_scheduler_script(main_file_path: str) -> str:
             WORK_PATH=quote(dir_path),
         )
 
-    script_path = WRFRUN.layout.workspace_dir.parent / "submit.sh"
+    script_path = run_dir / "submit.sh"
     script_path.parent.mkdir(parents=True, exist_ok=True)
     script_path.write_text(template)
 
