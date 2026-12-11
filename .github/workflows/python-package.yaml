@@ -26,6 +26,9 @@ jobs:
       - name: Install dependencies
         run: pip install build twine meson
 
+      - name: Generate files
+        run: python ${{ github.workspace }}/res/generate_init.py -o ${{ github.workspace }}/res/__init__.py
+
       - name: Build Python Package
         run: python -m build ${{ github.workspace }}
 
