@@ -79,26 +79,46 @@ class ARPSIntrp(ExecutableBase):
 
     def _stage_history_data(self):
         """Stage history inputs and write their runtime namelist paths."""
-        if self.history_source is not None:
-            input_ref = WRFRUN.resource.get_result_ref(source=self.history_source)
+        if WRFRUN.states.FAKE_SIMULATION_MODE:
+            update_values = {
+                "history_data": {
+                    "hdmpinopt": 2,
+                    "grdbasfn": (
+                        f"./{WRFRUN.states.NAMELIST_CHANGE_MARK} Set this the filename of grid base data, "
+                        "for exmaple, 'arps.h5fgrdbas'."
+                    ),
+                    "nhisfile": f"{WRFRUN.states.NAMELIST_CHANGE_MARK} Set this the number of history files, for example, 60.",
+                    "hisfile": (
+                        f"{WRFRUN.states.NAMELIST_CHANGE_MARK} Set this the file list of history files, "
+                        "for example, './arps.h5f000000', './arps.h5f001000', ..."
+                    ),
+                }
+            }
 
         else:
-            input_ref = WRFRUN.resource.INPUT_DIR / "arpsintrp"
+            if self.history_source is not None:
+                input_ref = WRFRUN.resource.get_result_ref(source=self.history_source)
 
-        input_files = list(WRFRUN.resource.get_custom_resource(input_ref).iterdir())
-        grid_base_file = next(file for file in input_files if re.fullmatch(r".+\.(?:hdf|h5f)grdbas", file.name))
-        history_files = sorted(file for file in input_files if re.fullmatch(r".+\.(?:hdf|h5f)\d{6}", file.name))
+            else:
+                input_ref = WRFRUN.resource.INPUT_DIR / "arpsintrp"
 
-        self.add_input_files([input_ref / file.name for file in [grid_base_file, *history_files]])
-        WRFRUN.namelist.update_namelist(
-            {
+            input_files = list(WRFRUN.resource.get_custom_resource(input_ref).iterdir())
+            grid_base_file = next(file for file in input_files if re.fullmatch(r".+\.(?:hdf|h5f)grdbas", file.name))
+            history_files = sorted(file for file in input_files if re.fullmatch(r".+\.(?:hdf|h5f)\d{6}", file.name))
+
+            self.add_input_files([input_ref / file.name for file in [grid_base_file, *history_files]])
+
+            update_values = {
                 "history_data": {
                     "hdmpinopt": 2,
                     "grdbasfn": f"./{grid_base_file.name}",
                     "nhisfile": len(history_files),
                     "hisfile": [f"./{file.name}" for file in history_files],
                 }
-            },
+            }
+
+        WRFRUN.namelist.update_namelist(
+            update_values,
             "arpsintrp",
         )
 
@@ -108,13 +128,11 @@ class ARPSIntrp(ExecutableBase):
         WRFRUN.states.WRFRUN_WORK_STATUS = "arpsintrp"
         WRFRUN.resource.mkdir(self.work_path / "outputs")
 
-        if not WRFRUN.states.FAKE_SIMULATION_MODE:
-            # Place file operations here
-            # Some namelist updates may also be included.
-            self._stage_history_data()
+        self._stage_history_data()
 
         if WRFRUN.namelist.get_namelist("arpsintrp").get("output", {}).get("exbcdmp", 0) != 3:
             LOGGER.info("ARPSINTRP's external boundary file format is changed to HDF (set exbcdmp to 3).")
+
         WRFRUN.namelist.update_namelist(
             {
                 "jobname": {"runname": self.name},
@@ -123,7 +141,27 @@ class ARPSIntrp(ExecutableBase):
             "arpsintrp",
         )
         WRFRUN.namelist.write_namelist(self.namelist_path, "arpsintrp")
+
         super().before_exec()
+
+    def before_exec_fake_mode(self):
+        """Procesing during fake simulation mode."""
+        WRFRUN.states.check_wrfrun_context(True)
+        WRFRUN.states.WRFRUN_WORK_STATUS = "arpsintrp"
+
+        self._stage_history_data()
+
+        if WRFRUN.namelist.get_namelist("arpsintrp").get("output", {}).get("exbcdmp", 0) != 3:
+            LOGGER.info("ARPSINTRP's external boundary file format is changed to HDF (set exbcdmp to 3).")
+
+        WRFRUN.namelist.update_namelist(
+            {
+                "jobname": {"runname": self.name},
+                "output": {"dirname": "./outputs/", "exbcdmp": 3},  # Force to use HDF format
+            },
+            "arpsintrp",
+        )
+        WRFRUN.namelist.write_namelist(self.namelist_path, "arpsintrp")
 
     def after_exec(self):
         """Archive generated boundary data and the runtime namelist."""
