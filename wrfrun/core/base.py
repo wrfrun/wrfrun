@@ -663,12 +663,6 @@ class ExecutableBase:
         """
         Prepare input files before executing the external program.
         """
-        if WRFRUN.states.FAKE_SIMULATION_MODE:
-            LOGGER.info(
-                f"Fake simulation mode detected, skip normal processing for '{self.name}' and call 'before_exec_fake_mode'"
-            )
-            return self.before_exec_fake_mode()
-
         for input_file in self.input_file_config:
             WRFRUN.io.symlink(input_file, overwrite=True)
 
@@ -691,12 +685,6 @@ class ExecutableBase:
         """
         Save outputs and logs after executing the external program.
         """
-        if WRFRUN.states.FAKE_SIMULATION_MODE:
-            LOGGER.info(
-                f"Fake simulation mode detected, skip normal processing for '{self.name}' and call 'after_exec_fake_mode'"
-            )
-            return self.after_exec_fake_mode()
-
         for output_file in self.output_file_config:
             WRFRUN.io.copy(output_file, overwrite=True)
 
@@ -796,12 +784,22 @@ class ExecutableBase:
         :return: Executable's output save path
         :rtype: Path
         """
-        self.before_exec()
-        self.exec()
-        self.after_exec()
+        if WRFRUN.states.FAKE_SIMULATION_MODE:
+            self.before_exec_fake_mode()
 
-        if not WRFRUN.states.IS_IN_REPLAY and WRFRUN.states.IS_RECORDING:
-            WRFRUN.replay.record(self.export_config())
+        else:
+            self.before_exec()
+
+        self.exec()
+
+        if WRFRUN.states.FAKE_SIMULATION_MODE:
+            self.after_exec_fake_mode()
+
+        else:
+            self.after_exec()
+
+            if not WRFRUN.states.IS_IN_REPLAY and WRFRUN.states.IS_RECORDING:
+                WRFRUN.replay.record(self.export_config())
 
         # return output save path
         return WRFRUN.resource.get_custom_resource(self.OUTPUT_SAVE_PATH)
