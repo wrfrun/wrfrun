@@ -14,6 +14,7 @@ Submodules
 ========================================= ========================================================
 :doc:`arps </api/model.arps>`             ARPS model integration.
 :doc:`constants </api/model.constants>`   Shared model constants.
+:doc:`io </api/model.io>`                 Conditional ARPS input and output rules.
 :doc:`namelist </api/model.namelist>`     Project namelist-file discovery.
 :doc:`palm </api/model.palm>`             PALM model integration.
 :doc:`plot </api/model.plot>`             Domain plotting utilities.
@@ -30,6 +31,7 @@ Submodules
 
     arps <model.arps>
     constants <model.constants>
+    io <model.io>
     namelist <model.namelist>
     palm <model.palm>
     plot <model.plot>
@@ -41,6 +43,7 @@ Submodules
 """
 
 from .constants import NamelistName
+from .io import IORequirement, stage_io_requirements
 from .plot import create_projection, generate_domain_area, plot_domain_area
 from .plugins import load_model_plugin
 from .type import DomainSetting
@@ -54,4 +57,6 @@ __all__ = [
     "generate_domain_area",
     "load_model_plugin",
     "plot_domain_area",
+    "IORequirement",
+    "stage_io_requirements",
 ]

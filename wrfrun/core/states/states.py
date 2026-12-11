@@ -37,6 +37,9 @@ class WRFRunStates(DebugMixIn):
         self.IS_IN_REPLAY: bool = False
         self.IS_RECORDING: bool = False
 
+        # some constants
+        self._namelist_change_mark = "#CHANGE_THIS#"
+
     def check_wrfrun_context(self, error=False) -> bool:
         """
         Check if in WRFRun context or not.
@@ -92,6 +95,16 @@ class WRFRunStates(DebugMixIn):
         :type value: str
         """
         self._WRFRUN_WORK_STATUS = value
+
+    @property
+    def NAMELIST_CHANGE_MARK(self) -> str:
+        """
+        Get mark string which is used to mark settings which should be changes mannually in the namelist.
+
+        :return: Mark string.
+        :rtype: str
+        """
+        return self._namelist_change_mark
 
 
 __all__ = ["WRFRunStates"]

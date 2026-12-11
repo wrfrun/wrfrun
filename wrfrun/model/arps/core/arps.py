@@ -17,8 +17,8 @@ from datetime import datetime
 from pathlib import Path
 
 from wrfrun.core import WRFRUN, ExecutableBase, ResourceRef, ResultSource
+from wrfrun.model.io import IORequirement, stage_io_requirements
 
-from ..io import IORequirement, stage_io_requirements
 from ._common import prepare_arps_namelist
 
 LOGGER = logging.getLogger("wrfrun")
@@ -26,6 +26,9 @@ LOGGER = logging.getLogger("wrfrun")
 
 class ARPSInputsRules:
     """ARPS input rules."""
+
+    # Some of the processing should be safe even in fake simulation mode.
+    # However, to make it more clearly, I should update them again in the future.
 
     @classmethod
     def _stage_sfcdata(cls, executable: "ARPS", _: dict) -> None:
@@ -35,30 +38,41 @@ class ARPSInputsRules:
 
     @classmethod
     def _stage_histories(cls, executable: "ARPS", namelist: dict) -> None:
-        if executable.history_source is not None:
-            input_ref = WRFRUN.resource.get_result_ref(source=executable.history_source)
+        if WRFRUN.states.FAKE_SIMULATION_MODE:
+            update_values = {
+                "initialization": {
+                    "inigbf": f"./{WRFRUN.states.NAMELIST_CHANGE_MARK} Set grid base file here, for example, arps.h5fgrdbas.",
+                    "inifile": f"./{WRFRUN.states.NAMELIST_CHANGE_MARK} Set input history file here, for example, arps.h5f001800",
+                }
+            }
 
         else:
-            input_ref = WRFRUN.resource.INPUT_DIR / "arps"
+            if executable.history_source is not None:
+                input_ref = WRFRUN.resource.get_result_ref(source=executable.history_source)
 
-        grid_base = Path(namelist.get("initialization", {}).get("inigbf")).name
-        input_history = Path(namelist.get("initialization", {}).get("inifile")).name
-        input_dir = WRFRUN.resource.get_custom_resource(input_ref)
+            else:
+                input_ref = WRFRUN.resource.INPUT_DIR / "arps"
 
-        if not (input_dir / grid_base).is_file():
-            message = f"Can't find your grid base file '{grid_base}' in {input_dir}."
-            LOGGER.error(message)
-            raise FileNotFoundError(message)
+            grid_base = Path(namelist.get("initialization", {}).get("inigbf")).name
+            input_history = Path(namelist.get("initialization", {}).get("inifile")).name
+            input_dir = WRFRUN.resource.get_custom_resource(input_ref)
 
-        if not (input_dir / input_history).is_file():
-            message = f"Can't find your history file '{input_history}' in {input_dir}."
-            LOGGER.error(message)
-            raise FileNotFoundError(message)
+            if not (input_dir / grid_base).is_file():
+                message = f"Can't find your grid base file '{grid_base}' in {input_dir}."
+                LOGGER.error(message)
+                raise FileNotFoundError(message)
 
-        executable.add_input_files([input_ref / grid_base, input_ref / input_history])
+            if not (input_dir / input_history).is_file():
+                message = f"Can't find your history file '{input_history}' in {input_dir}."
+                LOGGER.error(message)
+                raise FileNotFoundError(message)
+
+            executable.add_input_files([input_ref / grid_base, input_ref / input_history])
+
+            update_values = {"initialization": {"inigbf": f"./{grid_base}", "inifile": f"./{input_history}"}}
 
         WRFRUN.namelist.update_namelist(
-            {"initialization": {"inigbf": f"./{grid_base}", "inifile": f"./{input_history}"}},
+            update_values,
             "arps",
         )
 
@@ -69,51 +83,93 @@ class ARPSInputsRules:
 
     @classmethod
     def _stage_arpsintrp_exbc(cls, executable: "ARPS", _: dict) -> None:
-        source = WRFRUN.resource.get_result_ref("arpsintrp", source=executable.arpsintrp_source)
-        filenames = sorted(glob.glob("arpsintrp.[0-9]*", root_dir=WRFRUN.resource.get_custom_resource(source)))
-        if len(filenames) < 2:
-            raise FileNotFoundError("Can't find enough arpsintrp EXBC outputs to run ARPS.")
+        if WRFRUN.states.FAKE_SIMULATION_MODE:
+            update_values = {
+                "exbcpara": {
+                    "exbcname": "./arpsintrp",
+                    "tinitebd": (
+                        f"./{WRFRUN.states.NAMELIST_CHANGE_MARK} Set this date string of the first external boundary "
+                        "file, for example, '1977-05-20.21:30:00'"
+                    ),
+                    "tintvebd": (
+                        f"./{WRFRUN.states.NAMELIST_CHANGE_MARK} Set this the integer interval seconds of the "
+                        "external boundary file, for example, 60"
+                    ),
+                    "exbcfmt": 3,
+                }
+            }
 
-        boundary_times = [datetime.strptime(name.removeprefix("arpsintrp."), "%Y%m%d.%H%M%S") for name in filenames]
-        executable.add_input_files([source / name for name in filenames])
-        WRFRUN.namelist.update_namelist(
-            {
+        else:
+            source = WRFRUN.resource.get_result_ref("arpsintrp", source=executable.arpsintrp_source)
+            filenames = sorted(glob.glob("arpsintrp.[0-9]*", root_dir=WRFRUN.resource.get_custom_resource(source)))
+            if len(filenames) < 2:
+                raise FileNotFoundError("Can't find enough arpsintrp EXBC outputs to run ARPS.")
+
+            boundary_times = [datetime.strptime(name.removeprefix("arpsintrp."), "%Y%m%d.%H%M%S") for name in filenames]
+            executable.add_input_files([source / name for name in filenames])
+
+            update_values = {
                 "exbcpara": {
                     "exbcname": "./arpsintrp",
                     "tinitebd": boundary_times[0].strftime("%Y-%m-%d.%H:%M:%S"),
                     "tintvebd": int((boundary_times[1] - boundary_times[0]).total_seconds()),
                     "exbcfmt": 3,
                 }
-            },
+            }
+
+        WRFRUN.namelist.update_namelist(
+            update_values,
             "arps",
         )
 
     @classmethod
     def _stage_restart_data(cls, executable: "ARPS", namelist: dict):
-        restart_file = Path(namelist.get("initialization", {}).get("rstinf")).name
+        if WRFRUN.states.FAKE_SIMULATION_MODE:
+            update_values = {
+                "initialization": {
+                    "rstinf": (
+                        f"./{WRFRUN.states.NAMELIST_CHANGE_MARK} Set this the filename of the restart file, "
+                        "for example, arps.rst001800"
+                    )
+                },
+            }
 
-        # check public results first
-        source = WRFRUN.resource.get_result_ref("arps") / restart_file
+        else:
+            restart_file = Path(namelist.get("initialization", {}).get("rstinf")).name
 
-        # then check input dir
-        if not WRFRUN.resource.get_custom_resource(source).is_file():
-            source = WRFRUN.resource.INPUT_DIR / "arps" / restart_file
+            # check public results first
+            source = WRFRUN.resource.get_result_ref("arps") / restart_file
 
-        if not WRFRUN.resource.get_custom_resource(source).is_file():
-            message = f"Can't find your restart file '{restart_file}' both in input and output directory."
-            LOGGER.error(message)
-            raise FileNotFoundError(message)
+            # then check input dir
+            if not WRFRUN.resource.get_custom_resource(source).is_file():
+                source = WRFRUN.resource.INPUT_DIR / "arps" / restart_file
 
-        executable.add_input_files(source)
+            if not WRFRUN.resource.get_custom_resource(source).is_file():
+                message = f"Can't find your restart file '{restart_file}' both in input and output directory."
+                LOGGER.error(message)
+                raise FileNotFoundError(message)
+
+            executable.add_input_files(source)
+
+            update_values = {"initialization": {"rstinf": f"./{restart_file}"}}
+
         WRFRUN.namelist.update_namelist(
-            {"initialization": {"rstinf": f"./{restart_file}"}},
+            update_values,
             "arps",
         )
 
 
 ARPS_INPUT_REQUIREMENTS = (
-    IORequirement("sfcdata", lambda _, namelist: namelist["soil_ebm"]["sfcdat"] == 2, ARPSInputsRules._stage_sfcdata),
-    IORequirement("history", lambda _, namelist: namelist["initialization"]["initopt"] == 3, ARPSInputsRules._stage_histories),
+    IORequirement(
+        "sfcdata",
+        lambda _, namelist: namelist["soil_ebm"]["sfcdat"] == 2,
+        ARPSInputsRules._stage_sfcdata,
+    ),
+    IORequirement(
+        "history",
+        lambda _, namelist: namelist["initialization"]["initopt"] == 3,
+        ARPSInputsRules._stage_histories,
+    ),
     IORequirement(
         "sounding",
         lambda _, namelist: namelist["initialization"]["initopt"] == 1 and namelist["initialization"]["inibasopt"] == 1,
@@ -167,6 +223,7 @@ class ARPSOutputsRules:
             startswith=f"{executable.name}.rst",
             output_dir=executable.work_path / "outputs",
             save_path=executable.OUTPUT_SAVE_PATH,
+            no_file_error=False,
         )
 
 
@@ -263,6 +320,10 @@ class ARPS(ExecutableBase):
         WRFRUN.namelist.update_namelist({"jobname": {"runname": self.name}, "output": {"dirname": "./outputs/"}}, "arps")
         WRFRUN.namelist.write_namelist(self.namelist_path, "arps")
         super().before_exec()
+
+    def before_exec_fake_mode(self):
+        """Procesing during fake simulation mode."""
+        return super().before_exec_fake_mode()
 
     def after_exec(self):
         """Archive ARPS outputs selected by the namelist."""

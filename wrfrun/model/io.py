@@ -1,8 +1,8 @@
 """
-wrfrun.model.arps.io
-####################
+wrfrun.model.io
+###############
 
-Conditional ARPS input and output rules.
+Conditional model input and output rules.
 
 .. autosummary::
     :toctree: generated/

@@ -10,7 +10,6 @@ Submodules
 ====================================================================== ========================================================
 :doc:`core </api/model.arps.core>`                                         ARPS executable implementations.
 :doc:`exec_wrap </api/model.arps.exec_wrap>`                               Function wrappers for ARPS executables.
-:doc:`io </api/model.arps.io>`                                             Conditional ARPS input and output rules.
 :doc:`plugin </api/model.arps.plugin>`                                     ARPS plugin registration.
 :doc:`workspace </api/model.arps.workspace>`                               ARPS workspace preparation and validation.
 ====================================================================== ========================================================
@@ -21,7 +20,6 @@ Submodules
 
     core <model.arps.core>
     exec_wrap <model.arps.exec_wrap>
-    io <model.arps.io>
     plugin <model.arps.plugin>
     workspace <model.arps.workspace>
 """

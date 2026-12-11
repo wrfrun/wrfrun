@@ -44,6 +44,7 @@ I strongly recommend you to implement your code by inheriting :class:`Executable
 
 import logging
 import subprocess
+import time
 from copy import deepcopy
 from os import chdir, getcwd, listdir, makedirs
 from os.path import dirname, exists
@@ -206,6 +207,39 @@ def call_subprocess(
         LOGGER.warning(stderr_text)
 
     return status
+
+
+def _save_artifacts(log_save_path: ResourceRef, command: Command, is_failed: bool = True):
+    """Save final namelists and command details after a failed run."""
+    log_path = WRFRUN.resource.get_custom_resource(log_save_path)
+    namelist_path = log_path / "namelists"
+    namelist_path.mkdir(parents=True, exist_ok=True)
+
+    for namelist_id in WRFRUN.namelist.get_loaded_namelist_ids():
+        WRFRUN.namelist.write_namelist(namelist_path / f"{namelist_id}.nml", namelist_id)
+
+    command_path = log_path / "command.txt"
+    command_path.write_text(
+        f"Command: {join(command.argv)}\nWorking directory: {command.cwd or ''}\nStandard input: {command.stdin_path or ''}\n"
+    )
+
+    if is_failed:
+        LOGGER.error(f"Command failed. Failure artifacts saved to '{log_path}'.")
+
+    else:
+        LOGGER.info(f"Artifacts saved to '{log_path}'.")
+
+
+def _print_failure_logs(name: str, log_save_path: ResourceRef, result: CommandResult):
+    """Print archived command logs after a failed run."""
+    console = get_wrfrun_rich_console()
+    status = "timed out" if result.timed_out else f"exit code {result.returncode}"
+    console.print(f"[bold red]Command failed for {name}: {status}.[/]")
+
+    for stream_name in ("stdout", "stderr"):
+        stream_path = WRFRUN.resource.get_custom_resource(log_save_path / f"{name}.{stream_name}")
+        console.print(f"[bold]--- {stream_name}: {stream_path} ---[/]")
+        console.print(stream_path.read_text(errors="replace"), markup=False)
 
 
 class ExecutableBase:
@@ -631,8 +665,10 @@ class ExecutableBase:
         Prepare input files before executing the external program.
         """
         if WRFRUN.states.FAKE_SIMULATION_MODE:
-            LOGGER.info(f"We are in fake simulation mode, skip preparing input files for '{self.name}'")
-            return
+            LOGGER.info(
+                f"Fake simulation mode detected, skip normal processing for '{self.name}' and call 'before_exec_fake_mode'"
+            )
+            return self.before_exec_fake_mode()
 
         for input_file in self.input_file_config:
             WRFRUN.io.symlink(input_file, overwrite=True)
@@ -646,13 +682,21 @@ class ExecutableBase:
         """
         LOGGER.debug(f"Method 'before_exec_debug' not implemented in '{self.name}'")
 
+    def before_exec_fake_mode(self):
+        """
+        Method that will be called when wrfrun is in FAKE_SIMULATION_MODE.
+        """
+        LOGGER.warning(f"Method 'before_exec_fake_mode' not implemented in '{self.name}'. Nothing will be done.")
+
     def after_exec(self):
         """
         Save outputs and logs after executing the external program.
         """
         if WRFRUN.states.FAKE_SIMULATION_MODE:
-            LOGGER.info(f"We are in fake simulation mode, skip saving outputs for '{self.name}'")
-            return
+            LOGGER.info(
+                f"Fake simulation mode detected, skip normal processing for '{self.name}' and call 'after_exec_fake_mode'"
+            )
+            return self.after_exec_fake_mode()
 
         for output_file in self.output_file_config:
             WRFRUN.io.copy(output_file, overwrite=True)
@@ -671,32 +715,11 @@ class ExecutableBase:
         """
         LOGGER.debug(f"Method 'after_exec_debug' not implemented in '{self.name}'")
 
-    def save_failure_artifacts(self, command: Command):
-        """Save final namelists and command details after a failed run."""
-        log_path = WRFRUN.resource.get_custom_resource(self._log_save_path)
-        namelist_path = log_path / "namelists"
-        namelist_path.mkdir(parents=True, exist_ok=True)
-
-        for namelist_id in WRFRUN.namelist.get_loaded_namelist_ids():
-            WRFRUN.namelist.write_namelist(namelist_path / f"{namelist_id}.nml", namelist_id)
-
-        command_path = log_path / "command.txt"
-        command_path.write_text(
-            f"Command: {join(command.argv)}\nWorking directory: {command.cwd or ''}\nStandard input: {command.stdin_path or ''}\n"
-        )
-
-        LOGGER.error(f"Command failed. Failure artifacts saved to {log_path}")
-
-    def print_failure_logs(self, result: CommandResult):
-        """Print archived command logs after a failed run."""
-        console = get_wrfrun_rich_console()
-        status = "timed out" if result.timed_out else f"exit code {result.returncode}"
-        console.print(f"[bold red]Command failed for {self.name}: {status}.[/]")
-
-        for stream_name in ("stdout", "stderr"):
-            stream_path = WRFRUN.resource.get_custom_resource(self._log_save_path / f"{self.name}.{stream_name}")
-            console.print(f"[bold]--- {stream_name}: {stream_path} ---[/]")
-            console.print(stream_path.read_text(errors="replace"), markup=False)
+    def after_exec_fake_mode(self):
+        """
+        Method that will be called when wrfrun is in FAKE_SIMULATION_MODE.
+        """
+        LOGGER.warning(f"Method 'after_exec_fake_mode' not implemented in '{self.name}'. Nothing will be done.")
 
     def exec(self):
         """
@@ -719,10 +742,6 @@ class ExecutableBase:
 
             LOGGER.info(f"Running [magenta]{' '.join(_cmd)}[/] ...")
 
-        if WRFRUN.states.FAKE_SIMULATION_MODE:
-            LOGGER.info(f"We are in fake simulation mode, skip calling numerical model for '{self.name}'")
-            return
-
         stdout = CommandStdStream(StreamMode.FILE, self._log_save_path / f"{self.name}.stdout")
         stderr = CommandStdStream(StreamMode.FILE, self._log_save_path / f"{self.name}.stderr")
         command = Command(
@@ -732,6 +751,22 @@ class ExecutableBase:
             stdout=stdout,
             stderr=stderr,
         )
+
+        if WRFRUN.states.FAKE_SIMULATION_MODE:
+            LOGGER.info(f"Fake simulation mode detected, skip calling numerical model for '{self.name}'.")
+            return _save_artifacts(
+                self._log_save_path,
+                CommandResult(
+                    command=command,
+                    returncode=0,
+                    stdout=None,
+                    stderr=None,
+                    started_at=time.monotonic(),
+                    finished_at=time.monotonic(),
+                    timed_out=False,
+                ),
+                is_failed=False,
+            )
 
         stdout_path = WRFRUN.resource.get_custom_resource(stdout.path)
         stderr_path = WRFRUN.resource.get_custom_resource(stderr.path)
@@ -748,8 +783,8 @@ class ExecutableBase:
                 returncode=result.returncode,
                 timed_out=result.timed_out,
             )
-            self.save_failure_artifacts(command)
-            self.print_failure_logs(result)
+            _save_artifacts(self._log_save_path, command)
+            _print_failure_logs(self.name, self._log_save_path, result)
             raise SystemExit(1)
 
         WRFRUN.status.finish_command(result.returncode)
