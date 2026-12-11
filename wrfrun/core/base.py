@@ -44,7 +44,6 @@ I strongly recommend you to implement your code by inheriting :class:`Executable
 
 import logging
 import subprocess
-import time
 from copy import deepcopy
 from os import chdir, getcwd, listdir, makedirs
 from os.path import dirname, exists
@@ -745,7 +744,7 @@ class ExecutableBase:
         stdout = CommandStdStream(StreamMode.FILE, self._log_save_path / f"{self.name}.stdout")
         stderr = CommandStdStream(StreamMode.FILE, self._log_save_path / f"{self.name}.stderr")
         command = Command(
-            _cmd,
+            argv=_cmd,
             cwd=self.work_path,
             stdin_path=self.stdin_file,
             stdout=stdout,
@@ -756,15 +755,7 @@ class ExecutableBase:
             LOGGER.info(f"Fake simulation mode detected, skip calling numerical model for '{self.name}'.")
             return _save_artifacts(
                 self._log_save_path,
-                CommandResult(
-                    command=command,
-                    returncode=0,
-                    stdout=None,
-                    stderr=None,
-                    started_at=time.monotonic(),
-                    finished_at=time.monotonic(),
-                    timed_out=False,
-                ),
+                command,
                 is_failed=False,
             )
 
