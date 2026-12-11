@@ -51,6 +51,13 @@ class ARPSSFC(ExecutableBase):
 
         super().before_exec()
 
+    def before_exec_fake_mode(self):
+        """Write the surface namelist without preparing inputs."""
+        WRFRUN.states.check_wrfrun_context(True)
+        WRFRUN.states.WRFRUN_WORK_STATUS = "arpssfc"
+        WRFRUN.namelist.update_namelist({"jobname": {"runname": self.name}}, "arpssfc")
+        WRFRUN.namelist.write_namelist(self.namelist_path, "arpssfc")
+
     def after_exec(self):
         """Archive generated surface data and the runtime namelist."""
         if not WRFRUN.states.IS_IN_REPLAY:

@@ -89,6 +89,46 @@ class RadRemap(ExecutableBase):
         WRFRUN.namelist.write_namelist(self.namelist_path, "radremap")
         super().before_exec()
 
+    def before_exec_fake_mode(self):
+        """Write the radar namelist without accessing input data."""
+        WRFRUN.states.check_wrfrun_context(True)
+        WRFRUN.states.WRFRUN_WORK_STATUS = "radremap"
+
+        namelist = WRFRUN.namelist.get_namelist("radremap")
+        initialization = namelist["initialization"]
+        history_file = Path(initialization.get("inifile") or "").name
+        grid_base_file = Path(initialization.get("inigbf") or "").name
+        radar_file = Path(namelist["radremapopt"].get("radfname") or "").name
+        mark = WRFRUN.states.NAMELIST_CHANGE_MARK
+
+        if len(history_file) >= 6 and history_file[-6:].isdigit():
+            outtime = int(history_file[-6:])
+            valid_time = WRFRUN.config["simulation"]["time"]["start_time"] + timedelta(seconds=outtime)
+            initime = valid_time.strftime("%Y-%m-%d_%H:%M:%S")
+
+        else:
+            outtime = f"{mark} Set the history time in seconds."
+            initime = f"{mark} Set the history valid time."
+
+        WRFRUN.namelist.update_namelist(
+            {
+                "message_passing": {"nproc_x": 1, "nproc_y": 1, "nprocx_in": 1, "nprocy_in": 1},
+                "initialization": {
+                    "modelopt": 1,
+                    "initime": initime,
+                    "initopt": 3,
+                    "inifmt": 3,
+                    "inisplited": 0,
+                    "inifile": f"./{history_file or mark + ' Set the history filename.'}",
+                    "inigbf": f"./{grid_base_file or mark + ' Set the grid base filename.'}",
+                },
+                "radremapopt": {"radfname": f"./{radar_file or mark + ' Set the radar filename.'}"},
+                "radremapout": {"dirname": "./outputs/", "outtime": outtime},
+            },
+            "radremap",
+        )
+        WRFRUN.namelist.write_namelist(self.namelist_path, "radremap")
+
     def after_exec(self):
         """Archive remapped radar products and the runtime namelist."""
         if not WRFRUN.states.IS_IN_REPLAY:

@@ -88,6 +88,20 @@ class ARPS3DVar(ExecutableBase):
         WRFRUN.namelist.write_namelist(self.namelist_path, "arps3dvar")
         super().before_exec()
 
+    def before_exec_fake_mode(self):
+        """Write the 3DVAR namelist without checking background files."""
+        WRFRUN.states.check_wrfrun_context(True)
+        WRFRUN.states.WRFRUN_WORK_STATUS = "arps3dvar"
+        updates = {
+            "jobname": {"runname": self.name},
+            "initialization": {"inifile": "./arps.hdf000000", "inigbf": "./arps.hdfgrdbas"},
+            "output": {"dirname": "./outputs/"},
+        }
+        if WRFRUN.namelist.get_namelist("arps3dvar")["incr_out"]["incrdmp"] > 0:
+            updates["incr_out"] = {"incdmpf": f"./outputs/{self.name}.incr"}
+        WRFRUN.namelist.update_namelist(updates, "arps3dvar")
+        WRFRUN.namelist.write_namelist(self.namelist_path, "arps3dvar")
+
     def after_exec(self):
         """Archive 3DVAR outputs and its runtime namelist."""
         if not WRFRUN.states.IS_IN_REPLAY:

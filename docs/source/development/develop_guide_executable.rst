@@ -75,6 +75,16 @@ Store constructor arguments needed to recreate the class in
 :attr:`self.custom_config <wrfrun.core.base.ExecutableBase.custom_config>`. Replay uses the executable name to look up the class
 in the session registry.
 
+Fake simulation mode
+********************
+
+``before_exec_fake_mode`` prepares the namelist without staging input data;
+the base ``exec`` then skips the external program and saves loaded namelists
+and command details under the executable's output ``logs`` directory. Use
+``NAMELIST_CHANGE_MARK`` for values that require unavailable input information.
+Such marked files require manual changes before they can be used by a model.
+Fake execution does not publish results or record a replay.
+
 Register the class from the model plugin:
 
 .. code-block:: python

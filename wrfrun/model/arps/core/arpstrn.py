@@ -109,6 +109,16 @@ class ARPSTrn(ExecutableBase):
 
         super().before_exec()
 
+    def before_exec_fake_mode(self):
+        """Write the terrain namelist without preparing inputs."""
+        WRFRUN.states.check_wrfrun_context(True)
+        WRFRUN.states.WRFRUN_WORK_STATUS = "arpstrn"
+        WRFRUN.namelist.update_namelist(
+            {"jobname": {"runname": self.name}, "trn_output": {"dirname": "./outputs"}},
+            "arpstrn",
+        )
+        WRFRUN.namelist.write_namelist(self.namelist_path, "arpstrn")
+
     def after_exec(self):
         """Archive ``arpstrn`` outputs and its runtime namelist."""
         if not WRFRUN.states.IS_IN_REPLAY:

@@ -133,6 +133,20 @@ class EXT2ARPS(ExecutableBase):
 
         super().before_exec()
 
+    def before_exec_fake_mode(self):
+        """Write the conversion namelist without checking input files."""
+        WRFRUN.states.check_wrfrun_context(True)
+        WRFRUN.states.WRFRUN_WORK_STATUS = "ext2arps"
+        WRFRUN.namelist.update_namelist(
+            {
+                "jobname": {"runname": self.name},
+                "terrain": {"terndta": f"./{WRFRUN.states.NAMELIST_CHANGE_MARK} Set the terrain data filename."},
+                "extdfile": {"dir_extd": "./", "grdbasopt": 1},
+            },
+            "ext2arps",
+        )
+        WRFRUN.namelist.write_namelist(self.namelist_path, "ext2arps")
+
     def after_exec(self):
         """Archive converted ARPS fields and its runtime namelist."""
         if not WRFRUN.states.IS_IN_REPLAY:
