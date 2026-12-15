@@ -79,6 +79,9 @@ def main_entry():
     save_parser.add_argument("-c", "--config", default="config.toml", help="Path of the main config file.")
     save_parser.add_argument("-e", "--experiment", default="common", help="Experiment to save.")
     save_parser.add_argument("--global", dest="global_profile", action="store_true", help="Use the local profile library.")
+    save_parser.add_argument(
+        "--overwrite", action="store_true", help="Allow replacing a profile with a different or unknown source."
+    )
     save_parser.add_argument("-l", "--list", action="store_true", help="List profiles in the local profile library.")
     save_parser.add_argument("-r", "--remove", metavar="NAME", help="Remove a profile from the local profile library.")
     save_parser.set_defaults(func=entry_save)

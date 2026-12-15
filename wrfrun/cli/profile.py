@@ -22,6 +22,9 @@ from ..log import get_wrfrun_rich_console, logger
 
 def entry_save(args: argparse.Namespace):
     """Save an experiment configuration as a reusable profile."""
+    if args.overwrite and (args.remove is not None or args.list):
+        logger.error("--overwrite cannot be combined with --list or --remove.")
+        exit(1)
     if args.remove is not None:
         if args.destination is not None or args.list:
             logger.error("--remove cannot be combined with a destination or --list.")
@@ -51,7 +54,7 @@ def entry_save(args: argparse.Namespace):
         exit(1)
 
     archive_path = get_global_profile_path(args.destination) if args.global_profile else Path(args.destination)
-    save_profile(args.config, args.experiment, archive_path)
+    save_profile(args.config, args.experiment, archive_path, overwrite=args.overwrite)
     logger.info(f"Saved profile to '{archive_path.resolve()}'.")
 
 

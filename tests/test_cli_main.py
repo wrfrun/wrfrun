@@ -24,6 +24,7 @@ def test_version_option_reads_installed_distribution_version(monkeypatch, capsys
             {"destination": "case.zip", "config": "project.toml", "experiment": "v01", "global_profile": False},
         ),
         (["profile", "save", "--global", "case"], "entry_save", {"destination": "case", "global_profile": True}),
+        (["profile", "save", "--overwrite", "case.zip"], "entry_save", {"destination": "case.zip", "overwrite": True}),
         (["profile", "save", "--list"], "entry_save", {"list": True}),
         (["profile", "save", "--remove", "case"], "entry_save", {"remove": "case"}),
         (
@@ -65,7 +66,7 @@ def test_profile_save_and_load_reach_operations(monkeypatch, tmp_path):
     loaded = []
     archive = tmp_path / "case.zip"
     monkeypatch.setattr("wrfrun.cli.main.version", lambda _: "1.0")
-    monkeypatch.setattr("wrfrun.cli.profile.save_profile", lambda *args: saved.append(args))
+    monkeypatch.setattr("wrfrun.cli.profile.save_profile", lambda *args, **kwargs: saved.append((args, kwargs)))
     monkeypatch.setattr("wrfrun.cli.profile.load_profile", lambda *args: loaded.append(args))
 
     monkeypatch.setattr(sys, "argv", ["wrfrun", "profile", "save", str(archive), "-e", "v01"])
@@ -73,5 +74,5 @@ def test_profile_save_and_load_reach_operations(monkeypatch, tmp_path):
     monkeypatch.setattr(sys, "argv", ["wrfrun", "profile", "load", str(archive), "-p", "project"])
     main_entry()
 
-    assert saved == [("config.toml", "v01", archive)]
+    assert saved == [(("config.toml", "v01", archive), {"overwrite": False})]
     assert loaded == [(archive, "project")]

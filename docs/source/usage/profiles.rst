@@ -52,6 +52,19 @@ To transfer a profile to another machine, save it to a ZIP file instead:
 
    $ wrfrun profile save --experiment v01 ideal-building.zip
 
+Saving again to the same destination replaces an existing profile only when
+its recorded host, project path, and experiment match. A different or unknown
+source requires explicit confirmation with ``--overwrite``:
+
+.. code-block:: console
+
+   $ wrfrun profile save --global ideal-building --overwrite
+
+The existing archive must still have a format version no greater than the new
+one and an older creation time. Replacement is atomic after the new ZIP is fully written. Host
+and path are origin hints rather than persistent project identifiers, and the
+creation time records when the profile was saved, not when its settings changed.
+
 Load a profile
 --------------
 

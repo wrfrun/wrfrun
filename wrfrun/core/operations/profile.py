@@ -15,10 +15,13 @@ Save and load reusable experiment configuration profiles.
     remove_global_profile
 """
 
+import logging
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
-from zipfile import ZIP_DEFLATED, ZipFile
+from socket import gethostname
+from tempfile import NamedTemporaryFile
+from zipfile import ZIP_DEFLATED, BadZipFile, ZipFile
 
 import tomli
 import tomli_w
@@ -27,6 +30,7 @@ from platformdirs import user_config_dir
 from ..runtime.resource import PROJECT_TREE
 
 MANIFEST_FILE = "manifest.toml"
+LOGGER = logging.getLogger("wrfrun")
 
 
 @dataclass(frozen=True)
@@ -52,14 +56,15 @@ def _read_manifest(archive_path: Path) -> dict:
             return tomli.loads(manifest_file.read().decode())
 
 
-def save_profile(config_path: str | Path, experiment: str, archive_path: str | Path):
-    """Save one project's configuration and experiment overrides to a ZIP file."""
+def save_profile(config_path: str | Path, experiment: str, archive_path: str | Path, *, overwrite: bool = False):
+    """
+    Save a profile, replacing an eligible archive atomically.
+
+    ``overwrite`` permits replacing a profile with a different or unknown source.
+    """
     config_file = Path(config_path).resolve()
     project_path = config_file.parent
     archive_file = Path(archive_path).resolve()
-
-    if archive_file.exists():
-        raise FileExistsError(archive_file)
 
     if experiment != "common" and (Path(experiment).name != experiment or experiment in (".", "..")):
         raise ValueError("Experiment name must be a single directory name.")
@@ -76,7 +81,42 @@ def save_profile(config_path: str | Path, experiment: str, archive_path: str | P
         "models": list(enabled_models),
         "created_at": datetime.now(timezone.utc).isoformat(),
         "config_file": config_file.name,
+        "source_hostname": gethostname(),
+        "source_project": str(project_path),
     }
+
+    if archive_file.exists():
+        LOGGER.info(f"Found exist archive profile: '{archive_file}'.")
+
+        try:
+            old = _read_manifest(archive_file)
+            old_version = old["format_version"]
+            old_created = datetime.fromisoformat(old["created_at"].replace("Z", "+00:00"))
+
+            LOGGER.info(f"Archive profile version: '{old_version}'.")
+            LOGGER.info(f"Archive create time: '{old_created}'.")
+
+        except (BadZipFile, KeyError, TypeError, AttributeError, ValueError) as error:
+            raise ValueError(f"Cannot read profile metadata from {archive_file}: {error}") from error
+
+        if not isinstance(old_version, int) or isinstance(old_version, bool) or old_created.utcoffset() is None:
+            raise ValueError(f"Invalid profile format version or creation time: {archive_file}")
+
+        if manifest["format_version"] < old_version or datetime.fromisoformat(manifest["created_at"]) <= old_created:
+            raise ValueError(f"Existing profile has a newer format version or creation time: {archive_file}")
+
+        source_fields = ("source_hostname", "source_project", "experiment")
+        if not overwrite and any(not old.get(field) or old[field] != manifest[field] for field in source_fields):
+            LOGGER.error(f"Profile source differs or is unknown: {archive_file}.")
+            LOGGER.error(
+                (
+                    f"Existing: host={old.get('source_hostname', '<unknown>')}, "
+                    f"project={old.get('source_project', '<unknown>')}, experiment={old.get('experiment', '<unknown>')}."
+                )
+            )
+            LOGGER.error(f"New: host={manifest['source_hostname']}, project={project_path}, experiment={experiment}.")
+            LOGGER.error("Use --overwrite to confirm replacement.")
+            raise FileExistsError("Profile source differs or is unknown, check logs from the logger.")
 
     files = [config_file]
     files.extend((project_path / "configs").glob("*.toml"))
@@ -92,10 +132,16 @@ def save_profile(config_path: str | Path, experiment: str, archive_path: str | P
         files.extend(path for path in experiment_dir.rglob("*") if path.is_file())
 
     archive_file.parent.mkdir(parents=True, exist_ok=True)
-    with ZipFile(archive_file, "w", compression=ZIP_DEFLATED) as archive:
-        archive.writestr(MANIFEST_FILE, tomli_w.dumps(manifest))
-        for source_file in files:
-            archive.write(source_file, source_file.relative_to(project_path).as_posix())
+    with NamedTemporaryFile(dir=archive_file.parent, prefix=f".{archive_file.name}.", suffix=".tmp", delete=False) as temp:
+        temp_path = Path(temp.name)
+    try:
+        with ZipFile(temp_path, "w", compression=ZIP_DEFLATED) as archive:
+            archive.writestr(MANIFEST_FILE, tomli_w.dumps(manifest))
+            for source_file in files:
+                archive.write(source_file, source_file.relative_to(project_path).as_posix())
+        temp_path.replace(archive_file)
+    finally:
+        temp_path.unlink(missing_ok=True)
 
 
 def load_profile(archive_path: str | Path, project_path: str | Path):
