@@ -72,7 +72,9 @@ def main_entry():
     experiment_create_parser.add_argument("-m", "--message", type=str, required=True, help="Describe this experiment.")
     experiment_create_parser.set_defaults(func=entry_create)
 
-    save_parser = subparsers.add_parser("save", help="Save a reusable configuration profile.", add_help=True)
+    profile_parser = subparsers.add_parser("profile", help="Manage reusable configuration profiles.", add_help=True)
+    profile_subparsers = profile_parser.add_subparsers(title="Profile commands", required=True)
+    save_parser = profile_subparsers.add_parser("save", help="Save a reusable configuration profile.", add_help=True)
     save_parser.add_argument("destination", nargs="?", help="Global profile name or ZIP file path.")
     save_parser.add_argument("-c", "--config", default="config.toml", help="Path of the main config file.")
     save_parser.add_argument("-e", "--experiment", default="common", help="Experiment to save.")
@@ -81,7 +83,7 @@ def main_entry():
     save_parser.add_argument("-r", "--remove", metavar="NAME", help="Remove a profile from the local profile library.")
     save_parser.set_defaults(func=entry_save)
 
-    load_parser = subparsers.add_parser("load", help="Create a project from a saved profile.", add_help=True)
+    load_parser = profile_subparsers.add_parser("load", help="Create a project from a saved profile.", add_help=True)
     load_parser.add_argument("source", help="Global profile name or ZIP file path.")
     load_parser.add_argument("-p", "--path", required=True, help="Path of the new project.")
     load_parser.add_argument("--global", dest="global_profile", action="store_true", help="Use the local profile library.")

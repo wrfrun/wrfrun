@@ -31,26 +31,26 @@ Save the ``v01`` experiment in the local profile library:
 
 .. code-block:: console
 
-   $ wrfrun save --experiment v01 --global ideal-building
+   $ wrfrun profile save --experiment v01 --global ideal-building
 
 The library follows the operating system's standard user configuration
 location. List its saved profiles with:
 
 .. code-block:: console
 
-   $ wrfrun save --list
+   $ wrfrun profile save --list
 
 Remove a profile from the same library with:
 
 .. code-block:: console
 
-   $ wrfrun save --remove ideal-building
+   $ wrfrun profile save --remove ideal-building
 
 To transfer a profile to another machine, save it to a ZIP file instead:
 
 .. code-block:: console
 
-   $ wrfrun save --experiment v01 ideal-building.zip
+   $ wrfrun profile save --experiment v01 ideal-building.zip
 
 Load a profile
 --------------
@@ -60,8 +60,8 @@ one:
 
 .. code-block:: console
 
-   $ wrfrun load --global ideal-building --path ./ideal-building-case
-   $ wrfrun load ideal-building.zip --path ./ideal-building-case
+   $ wrfrun profile load --global ideal-building --path ./ideal-building-case
+   $ wrfrun profile load ideal-building.zip --path ./ideal-building-case
 
 After loading on another machine, update installation paths, geography data
 paths, and input data for that machine before running the project.
