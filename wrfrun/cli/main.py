@@ -17,7 +17,7 @@ from importlib.metadata import version
 from ..core import create_wrfrun_session
 from .experiment import entry_create
 from .jobs import entry_jobs
-from .profile import entry_load, entry_save
+from .profile import entry_compare, entry_load, entry_save
 from .project import entry_init, entry_model
 
 CLI_SESSION = create_wrfrun_session()
@@ -91,6 +91,12 @@ def main_entry():
     load_parser.add_argument("-p", "--path", required=True, help="Path of the new project.")
     load_parser.add_argument("--global", dest="global_profile", action="store_true", help="Use the local profile library.")
     load_parser.set_defaults(func=entry_load)
+
+    compare_parser = profile_subparsers.add_parser("compare", help="Compare a global profile with the current project.")
+    compare_parser.add_argument("archive_name", help="Global profile name.")
+    compare_parser.add_argument("-c", "--config", default="config.toml", help="Path of the main config file.")
+    compare_parser.add_argument("-e", "--experiment", default="common", help="Experiment to compare, or 'all'.")
+    compare_parser.set_defaults(func=entry_compare)
 
     jobs_parser = subparsers.add_parser("jobs", help="List active simulation runs or follow command output.", add_help=True)
     jobs_parser.add_argument("-c", "--config", default="config.toml", help="Path of the main config file.")

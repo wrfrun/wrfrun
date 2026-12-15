@@ -1,6 +1,8 @@
 import sys
+from io import StringIO
 
 import pytest
+from rich.console import Console
 
 from wrfrun.cli.main import main_entry
 
@@ -29,6 +31,11 @@ def test_version_option_reads_installed_distribution_version(monkeypatch, capsys
         (["profile", "save", "--list"], "entry_save", {"list": True}),
         (["profile", "save", "--remove", "case"], "entry_save", {"remove": "case"}),
         (
+            ["profile", "compare", "-e", "all", "-c", "project.toml", "case"],
+            "entry_compare",
+            {"archive_name": "case", "experiment": "all", "config": "project.toml"},
+        ),
+        (
             ["profile", "load", "--global", "case", "--path", "project"],
             "entry_load",
             {"source": "case", "global_profile": True, "path": "project"},
@@ -53,7 +60,7 @@ def test_profile_commands_dispatch_arguments(monkeypatch, arguments, handler, ex
         assert getattr(called[0], key) == value
 
 
-@pytest.mark.parametrize("arguments", [["save"], ["load"], ["profile"]])
+@pytest.mark.parametrize("arguments", [["save"], ["load"], ["profile"], ["profile", "compare"]])
 def test_old_profile_commands_and_missing_subcommand_are_rejected(monkeypatch, arguments):
     monkeypatch.setattr("wrfrun.cli.main.version", lambda _: "1.0")
     monkeypatch.setattr(sys, "argv", ["wrfrun", *arguments])
@@ -88,3 +95,63 @@ def test_experiment_create_rejects_all(monkeypatch, tmp_path):
         main_entry()
     assert error.value.code == 1
     assert not (tmp_path / "configs").exists()
+
+
+def test_profile_compare_prints_unified_diff(monkeypatch):
+    output = StringIO()
+    console = Console(file=output, force_terminal=False, width=140)
+    monkeypatch.setattr("wrfrun.cli.main.version", lambda _: "1.0")
+    monkeypatch.setattr("wrfrun.cli.profile.get_wrfrun_rich_console", lambda: console)
+    monkeypatch.setattr("wrfrun.cli.profile.get_global_profile_path", lambda name: name)
+    monkeypatch.setattr(
+        "wrfrun.cli.profile.compare_profile",
+        lambda *_: {
+            "config.toml": (b"key = 1\n", b"key = 2\n"),
+            "empty": (None, b""),
+            "binary": (b"\xff", b"\xfe"),
+        },
+    )
+    monkeypatch.setattr(sys, "argv", ["wrfrun", "profile", "compare", "example"])
+    main_entry()
+    assert "--- profile/config.toml" in output.getvalue()
+    assert "+++ project/config.toml" in output.getvalue()
+    assert "@@ -1 +1 @@" in output.getvalue()
+    assert "-key = 1" in output.getvalue()
+    assert "+key = 2" in output.getvalue()
+    assert "Added empty file: empty" in output.getvalue()
+    assert "Binary files differ: binary" in output.getvalue()
+
+
+def test_profile_compare_reads_saved_global_profile(monkeypatch, tmp_path):
+    from wrfrun.core.operations.profile import save_profile
+
+    project = tmp_path / "project"
+    project.mkdir()
+    config = project / "config.toml"
+    config.write_text("[model.arps]\nuse = true\n")
+    monkeypatch.setattr("wrfrun.core.operations.profile.user_config_dir", lambda _: str(tmp_path / "global"))
+    archive = tmp_path / "global/profiles/case.zip"
+    save_profile(config, "common", archive)
+    config.write_text("[model.arps]\nuse = false\n")
+    output = StringIO()
+    monkeypatch.setattr("wrfrun.cli.profile.get_wrfrun_rich_console", lambda: Console(file=output, force_terminal=False))
+    monkeypatch.setattr("wrfrun.cli.main.version", lambda _: "1.0")
+    monkeypatch.setattr(sys, "argv", ["wrfrun", "profile", "compare", "case", "-c", str(config)])
+    main_entry()
+    assert "-use = true" in output.getvalue()
+    assert "+use = false" in output.getvalue()
+
+
+def test_profile_compare_scope_error_is_user_facing(monkeypatch, caplog):
+    monkeypatch.setattr("wrfrun.cli.main.version", lambda _: "1.0")
+    monkeypatch.setattr("wrfrun.cli.profile.get_global_profile_path", lambda name: name)
+
+    def invalid_scope(*args):
+        raise ValueError("Profile contains experiment 'v01', not 'all'.")
+
+    monkeypatch.setattr("wrfrun.cli.profile.compare_profile", invalid_scope)
+    monkeypatch.setattr(sys, "argv", ["wrfrun", "profile", "compare", "-e", "all", "case"])
+    with pytest.raises(SystemExit) as error:
+        main_entry()
+    assert error.value.code == 1
+    assert "Profile contains experiment" in caplog.text

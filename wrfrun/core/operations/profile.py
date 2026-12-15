@@ -8,6 +8,7 @@ Save and load reusable experiment configuration profiles.
     :toctree: generated/
 
     ProfileInfo
+    compare_profile
     get_global_profile_path
     save_profile
     load_profile
@@ -54,6 +55,18 @@ def _read_manifest(archive_path: Path) -> dict:
     with ZipFile(archive_path) as archive:
         with archive.open(MANIFEST_FILE) as manifest_file:
             return tomli.loads(manifest_file.read().decode())
+
+
+def _profile_files(config_file: Path, experiment: str) -> list[Path]:
+    project = config_file.parent
+    files = [config_file, *(project / "configs").glob("*.toml")]
+    for directory in ("configs/namelists/templates", "configs/namelists/user", "configs/scheduler"):
+        files.extend(path for path in (project / directory).rglob("*") if path.is_file())
+    if experiment == "all":
+        files.extend((project / "configs/experiments").rglob("*"))
+    elif experiment != "common":
+        files.extend(path for path in (project / "configs/experiments" / experiment).rglob("*") if path.is_file())
+    return files
 
 
 def save_profile(config_path: str | Path, experiment: str, archive_path: str | Path, *, overwrite: bool = False):
@@ -119,22 +132,11 @@ def save_profile(config_path: str | Path, experiment: str, archive_path: str | P
             LOGGER.error("Use --overwrite to confirm replacement.")
             raise FileExistsError("Profile source differs or is unknown, check logs from the logger.")
 
-    files = [config_file]
-    files.extend((project_path / "configs").glob("*.toml"))
-    for directory in ("configs/namelists/templates", "configs/namelists/user", "configs/scheduler"):
-        source_dir = project_path / directory
-        if source_dir.is_dir():
-            files.extend(path for path in source_dir.rglob("*") if path.is_file())
-
-    if experiment == "all":
-        experiment_dir = project_path / "configs/experiments"
-        if experiment_dir.is_dir():
-            files.extend(experiment_dir.rglob("*"))
-    elif experiment != "common":
+    if experiment not in ("common", "all"):
         experiment_dir = project_path / "configs/experiments" / experiment
         if not experiment_dir.is_dir():
             raise FileNotFoundError(experiment_dir)
-        files.extend(path for path in experiment_dir.rglob("*") if path.is_file())
+    files = _profile_files(config_file, experiment)
 
     archive_file.parent.mkdir(parents=True, exist_ok=True)
     with NamedTemporaryFile(dir=archive_file.parent, prefix=f".{archive_file.name}.", suffix=".tmp", delete=False) as temp:
@@ -147,6 +149,54 @@ def save_profile(config_path: str | Path, experiment: str, archive_path: str | P
         temp_path.replace(archive_file)
     finally:
         temp_path.unlink(missing_ok=True)
+
+
+def compare_profile(
+    config_path: str | Path, experiment: str, archive_path: str | Path
+) -> dict[str, tuple[bytes | None, bytes | None]]:
+    """Return changed files as profile and project bytes; ``None`` means absent."""
+    config_file = Path(config_path).resolve()
+    if not config_file.is_file():
+        raise FileNotFoundError(config_file)
+    if experiment != "common" and (Path(experiment).name != experiment or experiment in (".", "..")):
+        raise ValueError("Experiment name must be a single directory name.")
+
+    with ZipFile(archive_path) as archive:
+        manifest = tomli.loads(archive.read(MANIFEST_FILE).decode("utf-8"))
+        saved_experiment = manifest["experiment"]
+        if experiment != "common" and saved_experiment not in ("all", experiment):
+            raise ValueError(f"Profile contains experiment '{saved_experiment}', not '{experiment}'.")
+
+        saved = {}
+        for entry in archive.infolist():
+            path = PurePosixPath(entry.filename)
+            if entry.is_dir() or path.is_absolute() or ".." in path.parts:
+                continue
+            parts = path.parts
+            common_file = (
+                entry.filename == manifest["config_file"]
+                or (len(parts) == 2 and parts[0] == "configs" and path.suffix == ".toml")
+                or parts[:3] in (("configs", "namelists", "templates"), ("configs", "namelists", "user"))
+                or parts[:2] == ("configs", "scheduler")
+            )
+            experiment_file = (
+                parts[:2] == ("configs", "experiments")
+                and len(parts) > 2
+                and (experiment == "all" or (experiment != "common" and parts[2] == experiment))
+            )
+            if common_file or experiment_file:
+                saved[entry.filename] = archive.read(entry)
+
+    current = {
+        path.relative_to(config_file.parent).as_posix(): path.read_bytes()
+        for path in _profile_files(config_file, experiment)
+        if path.is_file()
+    }
+    return {
+        name: (saved.get(name), current.get(name))
+        for name in sorted(saved.keys() | current.keys())
+        if saved.get(name) != current.get(name)
+    }
 
 
 def load_profile(archive_path: str | Path, project_path: str | Path):
@@ -213,6 +263,7 @@ def list_profiles() -> list[ProfileInfo]:
 
 __all__ = [
     "ProfileInfo",
+    "compare_profile",
     "get_global_profile_path",
     "list_profiles",
     "load_profile",

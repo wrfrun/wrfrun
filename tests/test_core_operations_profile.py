@@ -6,7 +6,7 @@ import tomli
 import tomli_w
 
 from wrfrun.core.operations.experiment import create_experiment
-from wrfrun.core.operations.profile import load_profile, save_profile
+from wrfrun.core.operations.profile import compare_profile, load_profile, save_profile
 
 
 @pytest.fixture
@@ -164,3 +164,59 @@ def test_create_experiment_rejects_reserved_name_before_creating_files(project):
     with pytest.raises(ValueError, match="reserved"):
         create_experiment(project / "config.toml", "all")
     assert not (project / "configs").exists()
+
+
+def test_compare_all_reports_changes_added_deleted_and_excludes_data(project, tmp_path):
+    config = project / "config.toml"
+    experiments = project / "configs/experiments"
+    (experiments / "v01").mkdir(parents=True)
+    (experiments / "v01/experiment.toml").write_text("old = 1\n")
+    old = project / "configs/scheduler/old.sh"
+    old.parent.mkdir(parents=True)
+    old.write_text("old\n")
+    archive = tmp_path / "all.zip"
+    save_profile(config, "all", archive)
+    assert compare_profile(config, "all", archive) == {}
+
+    (experiments / "v01/experiment.toml").write_text("new = 2\n")
+    (experiments / "v02").mkdir()
+    (experiments / "v02/experiment.toml").write_text("added = 1\n")
+    old.unlink()
+    data = project / "data/inputs/common/input.dat"
+    data.parent.mkdir(parents=True)
+    data.write_text("ignored")
+    changes = compare_profile(config, "all", archive)
+    assert changes == {
+        "configs/experiments/v01/experiment.toml": (b"old = 1\n", b"new = 2\n"),
+        "configs/experiments/v02/experiment.toml": (None, b"added = 1\n"),
+        "configs/scheduler/old.sh": (b"old\n", None),
+    }
+    assert "configs/experiments/v02/experiment.toml" not in compare_profile(config, "v01", archive)
+    assert all(not name.startswith("configs/experiments/") for name in compare_profile(config, "common", archive))
+
+
+@pytest.mark.parametrize(
+    ("saved", "requested", "allowed"),
+    [
+        ("common", "common", True),
+        ("common", "v01", False),
+        ("common", "all", False),
+        ("v01", "common", True),
+        ("v01", "v01", True),
+        ("v01", "v02", False),
+        ("v01", "all", False),
+        ("all", "common", True),
+        ("all", "v01", True),
+        ("all", "all", True),
+    ],
+)
+def test_compare_scope(project, tmp_path, saved, requested, allowed):
+    (project / "configs/experiments/v01").mkdir(parents=True)
+    (project / "configs/experiments/v01/experiment.toml").write_text("x = 1\n")
+    archive = tmp_path / "profile.zip"
+    save_profile(project / "config.toml", saved, archive)
+    if allowed:
+        assert compare_profile(project / "config.toml", requested, archive) == {}
+    else:
+        with pytest.raises(ValueError, match="Profile contains experiment"):
+            compare_profile(project / "config.toml", requested, archive)

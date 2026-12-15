@@ -9,14 +9,25 @@ CLI handlers for reusable profile commands.
 
     entry_save
     entry_load
+    entry_compare
 """
 
 import argparse
+from difflib import unified_diff
 from pathlib import Path
+from zipfile import BadZipFile
 
 from rich.table import Table
+from rich.text import Text
 
-from ..core.operations.profile import get_global_profile_path, list_profiles, load_profile, remove_global_profile, save_profile
+from ..core.operations.profile import (
+    compare_profile,
+    get_global_profile_path,
+    list_profiles,
+    load_profile,
+    remove_global_profile,
+    save_profile,
+)
 from ..log import get_wrfrun_rich_console, logger
 
 
@@ -65,4 +76,56 @@ def entry_load(args: argparse.Namespace):
     logger.info(f"Created project '{Path(args.path).resolve()}' from '{archive_path.resolve()}'.")
 
 
-__all__ = ["entry_save", "entry_load"]
+def entry_compare(args: argparse.Namespace):
+    """Print differences between a global profile and a project."""
+    try:
+        changes = compare_profile(
+            args.config,
+            args.experiment,
+            get_global_profile_path(args.archive_name),
+        )
+
+    except (ValueError, FileNotFoundError, BadZipFile) as error:
+        logger.error(str(error))
+        raise SystemExit(1) from error
+
+    console = get_wrfrun_rich_console()
+    if not changes:
+        logger.info("No differences found.")
+        return
+
+    for name, (old, new) in changes.items():
+        try:
+            old_lines = (old or b"").decode("utf-8").splitlines(keepends=True)
+            new_lines = (new or b"").decode("utf-8").splitlines(keepends=True)
+
+        except UnicodeDecodeError:
+            console.print(Text(f"Binary files differ: {name}", style="yellow"))
+            continue
+
+        lines = list(
+            unified_diff(
+                old_lines,
+                new_lines,
+                fromfile=f"profile/{name}" if old is not None else "/dev/null",
+                tofile=f"project/{name}" if new is not None else "/dev/null",
+            )
+        )
+        if not lines:
+            console.print(Text(f"{'Added' if old is None else 'Deleted'} empty file: {name}", style="yellow"))
+            continue
+
+        for line in lines:
+            style = (
+                "cyan"
+                if line.startswith(("---", "+++", "@@"))
+                else "green"
+                if line.startswith("+")
+                else "red"
+                if line.startswith("-")
+                else ""
+            )
+            console.print(Text(line.rstrip("\n"), style=style), soft_wrap=True)
+
+
+__all__ = ["entry_save", "entry_load", "entry_compare"]

@@ -87,3 +87,24 @@ one:
 
 After loading on another machine, update installation paths, geography data
 paths, and input data for that machine before running the project.
+
+Compare a profile
+-----------------
+
+Compare a global profile with the current project's configuration:
+
+.. code-block:: console
+
+   $ wrfrun profile compare ideal-building
+   $ wrfrun profile compare -e v01 ideal-building
+   $ wrfrun profile compare -e all -c /path/to/config.toml ideal-building
+
+The output is a line-based unified diff: ``-`` is the saved profile and ``+``
+is the current project. It includes added and deleted files, but ignores the
+profile manifest, empty directories, input data, and outputs. Non-UTF-8 files
+are reported as binary differences. This is a text comparison, so formatting
+and comment changes also appear.
+
+A profile saved for one experiment can be compared with ``common`` or that
+experiment. Comparing all experiments, or a different experiment, requires a
+profile saved with ``--experiment all``.
