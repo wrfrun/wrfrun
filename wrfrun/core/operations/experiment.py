@@ -39,6 +39,8 @@ def _stage_experiment_inputs(source_dir: Path, target_dir: Path, copy: bool):
 
 def create_experiment(config_path: str | Path, name: str, copy: bool = False, message: str = "Write experiment decription here."):
     """Create configuration, input, output, and runtime directories for one experiment."""
+    if name == "all":
+        raise ValueError("'all' is reserved for selecting every experiment.")
     config_path = Path(config_path).resolve()
     project_path = config_path.parent
     experiment_config_dir = project_path / "configs/experiments" / name

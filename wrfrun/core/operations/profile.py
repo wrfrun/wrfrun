@@ -61,6 +61,7 @@ def save_profile(config_path: str | Path, experiment: str, archive_path: str | P
     Save a profile, replacing an eligible archive atomically.
 
     ``overwrite`` permits replacing a profile with a different or unknown source.
+    Select ``all`` to save common configuration and every experiment.
     """
     config_file = Path(config_path).resolve()
     project_path = config_file.parent
@@ -125,7 +126,11 @@ def save_profile(config_path: str | Path, experiment: str, archive_path: str | P
         if source_dir.is_dir():
             files.extend(path for path in source_dir.rglob("*") if path.is_file())
 
-    if experiment != "common":
+    if experiment == "all":
+        experiment_dir = project_path / "configs/experiments"
+        if experiment_dir.is_dir():
+            files.extend(experiment_dir.rglob("*"))
+    elif experiment != "common":
         experiment_dir = project_path / "configs/experiments" / experiment
         if not experiment_dir.is_dir():
             raise FileNotFoundError(experiment_dir)
@@ -171,7 +176,7 @@ def load_profile(archive_path: str | Path, project_path: str | Path):
     for directory in PROJECT_TREE:
         (target_path / directory).mkdir(parents=True, exist_ok=True)
 
-    if manifest["experiment"] != "common":
+    if manifest["experiment"] not in ("common", "all"):
         (target_path / "configs/experiments" / manifest["experiment"] / "scheduler").mkdir(parents=True, exist_ok=True)
 
 

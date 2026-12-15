@@ -28,6 +28,10 @@ def entry_create(args: argparse.Namespace):
         logger.error("Experiment name must be a single directory name.")
         exit(1)
 
+    if args.name == "all":
+        logger.error("'all' is reserved for selecting every experiment.")
+        raise SystemExit(1)
+
     experiment_dir = config_path.parent / "configs/experiments" / args.name
     if experiment_dir.exists():
         logger.error(f"Experiment '{args.name}' already exists.")

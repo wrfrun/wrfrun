@@ -5,7 +5,8 @@ import pytest
 import tomli
 import tomli_w
 
-from wrfrun.core.operations.profile import save_profile
+from wrfrun.core.operations.experiment import create_experiment
+from wrfrun.core.operations.profile import load_profile, save_profile
 
 
 @pytest.fixture
@@ -43,7 +44,7 @@ def test_same_source_is_replaced_and_contains_updated_config(project, tmp_path):
 
 
 @pytest.mark.parametrize("different_field", ["source_hostname", "source_project", "experiment", "missing"])
-def test_different_or_unknown_source_requires_overwrite(project, tmp_path, different_field):
+def test_different_or_unknown_source_requires_overwrite(project, tmp_path, different_field, caplog):
     archive = tmp_path / "profile.zip"
     config = project / "config.toml"
     save_profile(config, "common", archive)
@@ -55,8 +56,9 @@ def test_different_or_unknown_source_requires_overwrite(project, tmp_path, diffe
         manifest[different_field] = "other"
     write_profile(archive, manifest)
     original = archive.read_bytes()
-    with pytest.raises(FileExistsError, match="--overwrite"):
+    with pytest.raises(FileExistsError, match="Profile source differs or is unknown"):
         save_profile(config, "common", archive)
+    assert "--overwrite" in caplog.text
     assert archive.read_bytes() == original
     save_profile(config, "common", archive, overwrite=True)
     assert read_manifest(archive)["source_project"] == str(project)
@@ -98,3 +100,67 @@ def test_invalid_existing_archive_is_not_overwritten(project, tmp_path):
     with pytest.raises(ValueError, match="Cannot read profile metadata"):
         save_profile(project / "config.toml", "common", archive, overwrite=True)
     assert archive.read_bytes() == b"not a zip file"
+
+
+def test_all_profile_round_trip_preserves_experiments_and_empty_directories(project, tmp_path):
+    for name in ("v01", "v02"):
+        experiment = project / "configs/experiments" / name
+        (experiment / "namelists/arps/arps").mkdir(parents=True)
+        (experiment / "scheduler").mkdir()
+        (experiment / "experiment.toml").write_text(f'name = "{name}"\n')
+    (project / "configs/experiments/v01/namelists/arps/arps/arps.nml").write_text("&grid\n nx=1\n/\n")
+    common = project / "configs/namelists/templates/arps/arps"
+    common.mkdir(parents=True)
+    (common / "arps.nml").write_text("&grid\n nx=2\n/\n")
+    input_dir = project / "data/inputs/common"
+    input_dir.mkdir(parents=True)
+    (input_dir / "input.dat").write_text("data")
+
+    archive = tmp_path / "all.zip"
+    save_profile(project / "config.toml", "all", archive)
+    assert read_manifest(archive)["experiment"] == "all"
+    restored = tmp_path / "restored"
+    load_profile(archive, restored)
+
+    assert (restored / "configs/namelists/templates/arps/arps/arps.nml").read_text() == "&grid\n nx=2\n/\n"
+    for name in ("v01", "v02"):
+        experiment = restored / "configs/experiments" / name
+        assert (experiment / "experiment.toml").read_text() == f'name = "{name}"\n'
+        assert (experiment / "namelists/arps/arps").is_dir()
+        assert (experiment / "scheduler").is_dir()
+    assert not (restored / "configs/experiments/all").exists()
+    assert not (restored / "data/inputs/common/input.dat").exists()
+
+
+def test_all_profile_with_no_experiments_does_not_create_all(project, tmp_path):
+    archive = tmp_path / "all.zip"
+    save_profile(project / "config.toml", "all", archive)
+    restored = tmp_path / "restored"
+    load_profile(archive, restored)
+    assert (restored / "configs/experiments").is_dir()
+    assert not (restored / "configs/experiments/all").exists()
+
+
+def test_single_experiment_profile_and_overwrite_scope(project, tmp_path):
+    for name in ("v01", "v02"):
+        experiment = project / "configs/experiments" / name
+        experiment.mkdir(parents=True)
+        (experiment / "experiment.toml").write_text(f'name = "{name}"\n')
+    archive = tmp_path / "profile.zip"
+    config = project / "config.toml"
+    save_profile(config, "v01", archive)
+    restored = tmp_path / "restored"
+    load_profile(archive, restored)
+    assert (restored / "configs/experiments/v01/experiment.toml").is_file()
+    assert (restored / "configs/experiments/v01/scheduler").is_dir()
+    assert not (restored / "configs/experiments/v02").exists()
+    with pytest.raises(FileExistsError):
+        save_profile(config, "all", archive)
+    save_profile(config, "all", archive, overwrite=True)
+    assert read_manifest(archive)["experiment"] == "all"
+
+
+def test_create_experiment_rejects_reserved_name_before_creating_files(project):
+    with pytest.raises(ValueError, match="reserved"):
+        create_experiment(project / "config.toml", "all")
+    assert not (project / "configs").exists()

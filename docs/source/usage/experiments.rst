@@ -8,6 +8,9 @@ Create an experiment skeleton with:
    wrfrun experiment create v01
    wrfrun experiment create v02 --copy
 
+The name ``all`` is reserved for selecting every experiment when saving a
+profile and cannot be used as an experiment name.
+
 This command creates an ``experiment.toml`` override file and namelist
 directories for every enabled model under ``configs/experiments/v01/``. It also
 creates empty input, output, log, and runtime directories for the experiment.

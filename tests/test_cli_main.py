@@ -24,6 +24,7 @@ def test_version_option_reads_installed_distribution_version(monkeypatch, capsys
             {"destination": "case.zip", "config": "project.toml", "experiment": "v01", "global_profile": False},
         ),
         (["profile", "save", "--global", "case"], "entry_save", {"destination": "case", "global_profile": True}),
+        (["profile", "save", "--experiment", "all", "case.zip"], "entry_save", {"experiment": "all"}),
         (["profile", "save", "--overwrite", "case.zip"], "entry_save", {"destination": "case.zip", "overwrite": True}),
         (["profile", "save", "--list"], "entry_save", {"list": True}),
         (["profile", "save", "--remove", "case"], "entry_save", {"remove": "case"}),
@@ -76,3 +77,14 @@ def test_profile_save_and_load_reach_operations(monkeypatch, tmp_path):
 
     assert saved == [(("config.toml", "v01", archive), {"overwrite": False})]
     assert loaded == [(archive, "project")]
+
+
+def test_experiment_create_rejects_all(monkeypatch, tmp_path):
+    config = tmp_path / "config.toml"
+    config.write_text("")
+    monkeypatch.setattr("wrfrun.cli.main.version", lambda _: "1.0")
+    monkeypatch.setattr(sys, "argv", ["wrfrun", "experiment", "create", "all", "-c", str(config), "-m", "test"])
+    with pytest.raises(SystemExit) as error:
+        main_entry()
+    assert error.value.code == 1
+    assert not (tmp_path / "configs").exists()

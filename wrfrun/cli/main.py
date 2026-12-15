@@ -77,7 +77,7 @@ def main_entry():
     save_parser = profile_subparsers.add_parser("save", help="Save a reusable configuration profile.", add_help=True)
     save_parser.add_argument("destination", nargs="?", help="Global profile name or ZIP file path.")
     save_parser.add_argument("-c", "--config", default="config.toml", help="Path of the main config file.")
-    save_parser.add_argument("-e", "--experiment", default="common", help="Experiment to save.")
+    save_parser.add_argument("-e", "--experiment", default="common", help="Experiment to save, or 'all' for every experiment.")
     save_parser.add_argument("--global", dest="global_profile", action="store_true", help="Use the local profile library.")
     save_parser.add_argument(
         "--overwrite", action="store_true", help="Allow replacing a profile with a different or unknown source."

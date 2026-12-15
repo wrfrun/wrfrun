@@ -4,7 +4,10 @@ Profiles
 Profiles save a project's model configuration and namelist settings so that a
 new project can start from the same experiment on this or another machine.
 They also include custom scheduler scripts under ``configs/scheduler/`` and
-the selected experiment directory. They do not include model installations,
+the selected experiment directory. Use ``--experiment all`` to include common
+configuration and every experiment's configuration, including empty experiment
+directories. ``all`` is reserved and cannot be used as a new experiment name.
+They do not include model installations,
 input data, outputs, logs, or run workspaces.
 
 Custom scheduler scripts
@@ -51,6 +54,12 @@ To transfer a profile to another machine, save it to a ZIP file instead:
 .. code-block:: console
 
    $ wrfrun profile save --experiment v01 ideal-building.zip
+
+Save all experiments, including common configuration:
+
+.. code-block:: console
+
+   $ wrfrun profile save --experiment all all-experiments.zip
 
 Saving again to the same destination replaces an existing profile only when
 its recorded host, project path, and experiment match. A different or unknown
