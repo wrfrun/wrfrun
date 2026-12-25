@@ -25,5 +25,6 @@ simulation_type = "d3#"
 # You can get a file from PALM_INSTALL_DIR/.palm.config.default
 config_file_path = ""
 
-# You can provide topography file here.
-topography_file = '/path/to/your/topography/file'
+# Set topography file name here.
+# File must be placed in wrfrun standard input directory.
+topography_file = 'topography_file_name'
