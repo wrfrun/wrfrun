@@ -15,7 +15,7 @@ import sys
 from importlib.metadata import version
 
 from ..core import create_wrfrun_session
-from .experiment import entry_create
+from .experiment import entry_create, entry_list
 from .jobs import entry_jobs
 from .profile import entry_compare, entry_load, entry_save
 from .project import entry_init, entry_model
@@ -71,6 +71,10 @@ def main_entry():
     experiment_create_parser.add_argument("-c", "--config", type=str, default="config.toml", help="Path of the main config file.")
     experiment_create_parser.add_argument("-m", "--message", type=str, required=True, help="Describe this experiment.")
     experiment_create_parser.set_defaults(func=entry_create)
+
+    experiment_list_parser = experiment_subparsers.add_parser("list", help="List project experiments.")
+    experiment_list_parser.add_argument("-c", "--config", default="config.toml", help="Path of the main config file.")
+    experiment_list_parser.set_defaults(func=entry_list)
 
     profile_parser = subparsers.add_parser("profile", help="Manage reusable configuration profiles.", add_help=True)
     profile_subparsers = profile_parser.add_subparsers(title="Profile commands", required=True)

@@ -11,6 +11,17 @@ Create an experiment skeleton with:
 The name ``all`` is reserved for selecting every experiment when saving a
 profile and cannot be used as an experiment name.
 
+List experiments and their messages with:
+
+.. code-block:: console
+
+   wrfrun experiment list
+   wrfrun experiment list --config /path/to/project/config.toml
+
+The table includes the default ``common`` experiment. Messages for named
+experiments come from ``configs/experiments/<name>/README.md``; a missing
+README is shown as ``-``.
+
 This command creates an ``experiment.toml`` override file and namelist
 directories for every enabled model under ``configs/experiments/v01/``. It also
 creates empty input, output, log, and runtime directories for the experiment.

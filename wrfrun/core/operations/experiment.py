@@ -8,6 +8,7 @@ Create experiment-specific project files and inputs.
     :toctree: generated/
 
     create_experiment
+    list_experiments
 """
 
 from os.path import relpath
@@ -74,4 +75,22 @@ def create_experiment(config_path: str | Path, name: str, copy: bool = False, me
     (project_path / ".wrfrun/runs" / name).mkdir(parents=True)
 
 
-__all__ = ["create_experiment"]
+def list_experiments(config_path: str | Path) -> list[tuple[str, str]]:
+    """List experiment names and messages for a project, starting with common."""
+    config_file = Path(config_path).resolve()
+    if not config_file.is_file():
+        raise FileNotFoundError(config_file)
+
+    experiments = [("common", "Default experiment")]
+    experiment_dir = config_file.parent / "configs/experiments"
+    if experiment_dir.is_dir():
+        for directory in sorted(experiment_dir.iterdir()):
+            if directory.is_dir() and directory.name != "common":
+                readme = directory / "README.md"
+                message = readme.read_text(encoding="utf-8").rstrip("\r\n") if readme.is_file() else "-"
+                experiments.append((directory.name, message))
+
+    return experiments
+
+
+__all__ = ["create_experiment", "list_experiments"]

@@ -24,7 +24,7 @@ Submodules
     jobs <core.operations.jobs>
 """
 
-from .experiment import create_experiment
+from .experiment import create_experiment, list_experiments
 from .jobs import Job, follow_job_log, get_job, list_jobs
 from .profile import (
     ProfileInfo,
@@ -48,6 +48,7 @@ __all__ = [
     "get_job",
     "initialize_project",
     "list_jobs",
+    "list_experiments",
     "list_profiles",
     "load_profile",
     "remove_global_profile",

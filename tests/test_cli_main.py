@@ -97,6 +97,44 @@ def test_experiment_create_rejects_all(monkeypatch, tmp_path):
     assert not (tmp_path / "configs").exists()
 
 
+def test_experiment_list_prints_project_messages(monkeypatch, tmp_path):
+    config = tmp_path / "config.toml"
+    config.write_text("")
+    experiment = tmp_path / "configs/experiments/v01"
+    experiment.mkdir(parents=True)
+    (experiment / "README.md").write_text("[bold] first\nsecond line\n", encoding="utf-8")
+    output = StringIO()
+    monkeypatch.setattr("wrfrun.cli.main.version", lambda _: "1.0")
+    monkeypatch.setattr("wrfrun.cli.experiment.get_wrfrun_rich_console", lambda: Console(file=output, width=120))
+    monkeypatch.setattr(sys, "argv", ["wrfrun", "experiment", "list", "-c", str(config)])
+    main_entry()
+    assert "common" in output.getvalue()
+    assert "Default experiment" in output.getvalue()
+    assert "v01" in output.getvalue()
+    assert "[bold] first" in output.getvalue()
+    assert "second line" in output.getvalue()
+
+
+def test_experiment_list_missing_project_exits(monkeypatch, tmp_path, caplog):
+    monkeypatch.setattr("wrfrun.cli.main.version", lambda _: "1.0")
+    monkeypatch.setattr(sys, "argv", ["wrfrun", "experiment", "list", "-c", str(tmp_path / "missing.toml")])
+    with pytest.raises(SystemExit) as error:
+        main_entry()
+    assert error.value.code == 1
+    assert "initialize this project first" in caplog.text
+
+
+def test_experiment_list_defaults_to_current_project(monkeypatch, tmp_path):
+    (tmp_path / "config.toml").write_text("")
+    output = StringIO()
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr("wrfrun.cli.main.version", lambda _: "1.0")
+    monkeypatch.setattr("wrfrun.cli.experiment.get_wrfrun_rich_console", lambda: Console(file=output))
+    monkeypatch.setattr(sys, "argv", ["wrfrun", "experiment", "list"])
+    main_entry()
+    assert "common" in output.getvalue()
+
+
 def test_profile_compare_prints_unified_diff(monkeypatch):
     output = StringIO()
     console = Console(file=output, force_terminal=False, width=140)
@@ -113,8 +151,8 @@ def test_profile_compare_prints_unified_diff(monkeypatch):
     )
     monkeypatch.setattr(sys, "argv", ["wrfrun", "profile", "compare", "example"])
     main_entry()
-    assert "--- profile/config.toml" in output.getvalue()
-    assert "+++ project/config.toml" in output.getvalue()
+    assert "--- Archive: profile/config.toml" in output.getvalue()
+    assert "+++ Current: project/config.toml" in output.getvalue()
     assert "@@ -1 +1 @@" in output.getvalue()
     assert "-key = 1" in output.getvalue()
     assert "+key = 2" in output.getvalue()

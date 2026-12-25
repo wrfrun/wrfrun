@@ -107,8 +107,8 @@ def entry_compare(args: argparse.Namespace):
             unified_diff(
                 old_lines,
                 new_lines,
-                fromfile=f"profile/{name}" if old is not None else "/dev/null",
-                tofile=f"project/{name}" if new is not None else "/dev/null",
+                fromfile=f"Archive: profile/{name}" if old is not None else "/dev/null",
+                tofile=f"Current: project/{name}" if new is not None else "/dev/null",
             )
         )
         if not lines:
