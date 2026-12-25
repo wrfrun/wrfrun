@@ -119,8 +119,7 @@ class PALMInputRules:
                             )
 
                         else:
-                            LOGGER.error(f"Your data have unknown postfix string: '{data}'.")
-                            raise ValueError(f"Your data have unknown postfix string: '{data}'.")
+                            LOGGER.debug(f"Skip data: '{data}'.")
 
 
 PALM_INPUT_REQUIREMENTS = (
@@ -131,12 +130,14 @@ PALM_INPUT_REQUIREMENTS = (
     ),
     IORequirement(
         "restart",
-        lambda executable, _: executable.is_restart(),  # type: ignore
+        lambda executable, namelist: (
+            executable.is_restart or namelist["initialization_parameters"]["initializing_actions"] == "cyclic_fill"  # type: ignore
+        ),
         PALMInputRules._stage_restart_data,
     ),
     IORequirement(
         "other_date",
-        lambda _: True,
+        lambda _, _1: True,
         PALMInputRules._stage_other_possible_data,
     ),
 )
@@ -310,9 +311,7 @@ class PALMRun(ExecutableBase):
     @property
     def is_restart(self) -> bool:
         """If this is a restart run."""
-        if self.simulation_type in [
-            "d3r",
-        ]:
+        if self.simulation_type in ["d3r"]:
             return True
 
         else:
