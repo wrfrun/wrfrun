@@ -12,6 +12,7 @@ PALM executable and function wrapper.
 """
 
 import logging
+from copy import deepcopy
 from os import listdir
 from pathlib import Path
 from typing import Literal, Optional
@@ -66,7 +67,7 @@ class PALMInputRules:
             input_dir = WRFRUN.resource.get_custom_resource(input_ref)
             flag = False
 
-            for _file in input_dir.glob("*_d3d.*"):
+            for _file in input_dir.glob("*_d3d*"):
                 if _file.is_file():
                     _identifier = _file.name.split("_d3d")[0]
                     _new_name = job_name + _file.name.removeprefix(_identifier)
@@ -143,7 +144,7 @@ PALM_INPUT_REQUIREMENTS = (
 )
 
 
-def _check_and_prepare_namelist(workspace_root: ResourceRef):
+def _check_and_prepare_namelist():
     """
     Check if namelist of ``PALM`` has been loaded.
     If not, call :func:`prepare_palm_namelist <wrfrun.model.palm.namelist.prepare_palm_namelist>` to load it.
@@ -151,12 +152,6 @@ def _check_and_prepare_namelist(workspace_root: ResourceRef):
     if not WRFRUN.namelist.check_namelist("palm"):
         prepare_palm_namelist()
         check_palm_namelist_settings()
-
-    if not WRFRUN.namelist.check_namelist("palm_config"):
-        prepare_palm_config(workspace_root)
-
-    if not WRFRUN.namelist.check_namelist("palm_config"):
-        prepare_palm_config(workspace_root)
 
 
 class PALMRun(ExecutableBase):
@@ -204,11 +199,11 @@ class PALMRun(ExecutableBase):
             mpi_core_num,
         )
 
-        _check_and_prepare_namelist(self.get_workspace_path())
+        _check_and_prepare_namelist()
 
-    def get_workspace_path(
-        self, node: Literal["root", "job", "input", "output", "restart", "monitor"] = "root"
-    ) -> Path | ResourceRef:
+        self.palm_config = prepare_palm_config(self.get_workspace_path())
+
+    def get_workspace_path(self, node: Literal["root", "job", "input", "output", "restart", "monitor"] = "root") -> ResourceRef:
         """
         Get workspace of PALM model.
 
@@ -244,7 +239,12 @@ class PALMRun(ExecutableBase):
 
         * Namelist settings.
         """
-        self.custom_config.update({"namelist": WRFRUN.namelist.get_namelist("palm")})
+        self.custom_config.update(
+            {
+                "namelist": WRFRUN.namelist.get_namelist("palm"),
+                "palm_config": deepcopy(self.palm_config),
+            }
+        )
 
     def load_custom_config(self):
         """
@@ -253,6 +253,7 @@ class PALMRun(ExecutableBase):
         * Namelist settings.
         """
         WRFRUN.namelist.update_namelist(self.custom_config["namelist"], "palm")
+        self.palm_config = self.custom_config["palm_config"]
 
     def before_exec(self):
         """Stage PALM inputs and write the runtime configuration files."""
@@ -270,7 +271,8 @@ class PALMRun(ExecutableBase):
             "palm",
         )
 
-        write_palm_config(self.get_workspace_path() / f".palm.config.{config_id}")
+        write_palm_config(self.get_workspace_path() / f".palm.config.{config_id}", self.palm_config)
+        self.add_debug_files(self.get_workspace_path() / f".palm.config.{config_id}")
 
         super().before_exec()
 

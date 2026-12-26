@@ -208,7 +208,12 @@ def call_subprocess(
     return status
 
 
-def _save_artifacts(log_save_path: ResourceRef, command: Command, is_failed: bool = True):
+def _save_artifacts(
+    log_save_path: ResourceRef,
+    command: Command,
+    is_failed: bool = True,
+    debug_files: list[ResourceRef] = [],
+):
     """Save final namelists and command details after a failed run."""
     log_path = WRFRUN.resource.get_custom_resource(log_save_path)
     namelist_path = log_path / "namelists"
@@ -216,6 +221,11 @@ def _save_artifacts(log_save_path: ResourceRef, command: Command, is_failed: boo
 
     for namelist_id in WRFRUN.namelist.get_loaded_namelist_ids():
         WRFRUN.namelist.write_namelist(namelist_path / f"{namelist_id}.nml", namelist_id)
+
+    for debug_file in debug_files:
+        _debug_file = WRFRUN.resource.get_custom_resource(debug_file)
+        if _debug_file.is_file():
+            WRFRUN.io.copy(file_path=_debug_file, save_path=log_save_path / _debug_file.name)
 
     command_path = log_path / "command.txt"
     command_path.write_text(
@@ -325,12 +335,14 @@ class ExecutableBase:
         self.custom_config: dict = {}
         self.input_file_config: list[FileConfigDict] = []
         self.output_file_config: list[FileConfigDict] = []
+        self.debug_files: list[ResourceRef] = []
 
         # directory to save outputs
         self._output_save_path = WRFRUN.resource.OUTPUT_DIR / self.name
         self._log_save_path = self._output_save_path / "logs"
 
     def __new__(cls, *args, **kwargs):
+        """Return existed instance."""
         if cls._instance is None:
             cls._instance = super().__new__(cls)
 
@@ -658,6 +670,19 @@ class ExecutableBase:
                     "is_output": True,
                 }
             )
+
+    def add_debug_files(self, debug_files: ResourceRef | list[ResourceRef]):
+        """
+        Stage debug files which will be collected if external command fails.
+
+        :param debug_files: Debug files.
+        :type debug_files: ResourceRef | list[ResourceRef]
+        """
+        if isinstance(debug_files, list):
+            self.debug_files += debug_files
+
+        else:
+            self.debug_files += [debug_files]
 
     def before_exec(self):
         """

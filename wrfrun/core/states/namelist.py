@@ -218,6 +218,7 @@ class NamelistService:
         :param namelist_id: Namelist ID.
         :type namelist_id: str
         """
+        LOGGER.debug(f"Write namelist of {namelist_id} to {save_path}.")
         self._io.write_namelist(
             self.get_namelist(namelist_id),
             save_path,

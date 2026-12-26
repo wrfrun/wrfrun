@@ -13,11 +13,12 @@ Process PALM configuration files.
     prepare_palm_config
 """
 
+from copy import deepcopy
 from os.path import abspath, exists
 from pathlib import Path
 from pprint import pformat
 
-from wrfrun.core import WRFRUN, NamelistError, NamelistIDError
+from wrfrun.core import WRFRUN, NamelistIDError
 from wrfrun.log import logger
 
 from ...core.type import ResourceRef
@@ -80,20 +81,16 @@ def read_palm_config(file_path: str):
     WRFRUN.namelist.read_namelist(palm_config, "palm_config")
 
 
-def write_palm_config(file_path: str | Path | ResourceRef):
+def write_palm_config(file_path: str | Path | ResourceRef, palm_config: dict):
     """
     Write PALM config to a file.
 
     :param file_path: Target file path.
     :type file_path: str | Path | ResourceRef
+    :param palm_config: PALM configs.
+    :type palm_config: dict
     :raises NamelistError: PALM config isn't read.
     """
-    if not WRFRUN.namelist.check_namelist_id("palm_config"):
-        logger.error("You haven't read PALM config yet.")
-        raise NamelistError("You haven't read PALM config yet.")
-
-    palm_config = WRFRUN.namelist.get_namelist("palm_config")
-
     if isinstance(file_path, ResourceRef):
         _file_path = WRFRUN.resource.get_custom_resource(file_path)
     else:
@@ -125,9 +122,14 @@ def write_palm_config(file_path: str | Path | ResourceRef):
             f.write(f"{_settings}\n")
 
 
-def prepare_palm_config(workspace_root: ResourceRef):
+def prepare_palm_config(workspace_root: ResourceRef) -> dict:
     """
     Read and process PALM configs.
+
+    :param workspace_root: Root path of PALM workspace.
+    :type workspace_root: ResourceRef
+    :return: PALM configs.
+    :rtype: dict
     """
     WRFRUNConfig = WRFRUN.config
 
@@ -142,10 +144,10 @@ def prepare_palm_config(workspace_root: ResourceRef):
                 f"Can't find the default config file: '{palm_path}/.palm.config.default', please provide one."
             )
 
-        read_palm_config(f"{palm_path}/.palm.config.default")
+        base_config = parse_palm_config(f"{palm_path}/.palm.config.default")
 
     else:
-        read_palm_config(config_file_path)
+        base_config = parse_palm_config(config_file_path)
 
     # change environmental variables
     root_path = WRFRUN.resource.get_custom_resource(workspace_root).as_posix()
@@ -158,14 +160,16 @@ def prepare_palm_config(workspace_root: ResourceRef):
         "output_data_path": f"{root_path}/job",
         "local_jobcatalog": f"{root_path}/job/$run_identifier/LOG_FILES",
     }
+    updated_config = deepcopy(base_config)
+    updated_config.update(default_values)
 
-    loaded_config = WRFRUN.namelist.get_namelist("palm_config")
-    update_values = {x: default_values[x] for x in default_values if x in loaded_config}
+    update_values = {x: default_values[x] for x in default_values if x in base_config}
 
     logger.info(
         f"The following new settings are applied to make PALM works in wrfrun workspace:\n{pformat(update_values, indent=4)}"
     )
-    WRFRUN.namelist.update_namelist(update_values, "palm_config")
+
+    return updated_config
 
 
 __all__ = ["parse_palm_config", "read_palm_config", "write_palm_config", "prepare_palm_config"]
